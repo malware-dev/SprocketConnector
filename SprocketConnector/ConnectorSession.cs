@@ -1,0 +1,311 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using Lumel.Input;
+using Lumel.Screens;
+using Lumel.Text;
+using Lumel.Windows;
+using Mal.MdkModMixin.Network;
+using Sandbox.ModAPI;
+using Sandbox.ModAPI.Interfaces.Terminal;
+using SprocketConnector.Setup;
+using SprocketConnector.SetupScreen;
+using VRage.Game.Components;
+using VRage.ModAPI;
+using VRage.Utils;
+
+namespace SprocketConnector
+{
+    /// <summary>The mod's one session: it carries the connectors' setups between machines, adds the connector's terminal controls, and shows the setup screen.</summary>
+    [MySessionComponentDescriptor(MyUpdateOrder.NoUpdate)]
+    public class ConnectorSession : MySessionComponentBase
+    {
+        /// <summary>The id of the connector's read-only property holding the docked construct's name.</summary>
+        /// <remarks>Read by Sprocket's <c>docked ship</c> and by players' scripts: it never changes once released.</remarks>
+        public const string DockedConstructProperty = "DockedConstruct";
+
+        // The id of the terminal button that opens the setup screen; fixed once released, as stage 3 makes toolbar actions of these ids.
+        const string SetupButtonId = "SprocketConnector_Setup";
+
+        // The id of the terminal checkbox that keeps the connector clear; fixed once released, as stage 3 makes toolbar actions of these ids.
+        const string KeepClearId = "SprocketConnector_KeepClear";
+
+        // Static because the game keeps a block type's terminal controls for the whole run, world after world: they are added
+        // once, and reach whichever session is running through Instance.
+        static bool _controlsAdded;
+        static IMyTerminalControlCheckbox _keepClearControl;
+
+        NetworkChannel _channel;
+        SetupHolds _holds;
+        bool _unloading;
+        readonly HashSet<long> _open = new HashSet<long>();    // connectors whose setup screen window is open on this machine
+        Workspace _workspace;
+        ItemCatalog _catalog;
+
+        /// <summary>The running session, or null outside a world.</summary>
+        /// <remarks>Static because the game constructs block logic with nothing of the mod's, so blocks reach the session through this.</remarks>
+        public static ConnectorSession Instance { get; private set; }
+
+        /// <summary>Keeps the connectors' setups the same on every machine.</summary>
+        public SetupSync Sync { get; private set; }
+
+        /// <inheritdoc />
+        public override void LoadData()
+        {
+            Instance = this;
+            _channel = SetupHolds.Carry(SetupSync.Carry(NetworkChannel.Create(GetType()))).Build();
+            _holds = new SetupHolds(_channel, id => _open.Contains(id));
+            Sync = new SetupSync(_channel, _holds);
+            // The game redraws a terminal control only when told: a setting from the server tells it.
+            Sync.KeepClearShown += () => _keepClearControl?.UpdateVisual();
+            if (!MyAPIGateway.Utilities.IsDedicated)
+                _workspace = new Workspace("SprocketConnector");
+        }
+
+        /// <inheritdoc />
+        public override void BeforeStart()
+        {
+            // Texts first: the terminal controls below and every screen read them. Players' machines only, as a server says nothing.
+            if (_workspace != null && MyAPIGateway.Session?.Config != null)
+            {
+                Texts.Load(TextsFolder, MyAPIGateway.Session.Config.Language);
+                MyAPIGateway.Gui.GuiControlRemoved += OnScreenClosed;
+            }
+        }
+
+        /// <summary>Adds the connector's terminal controls, once a game run, when the first connector is set up.</summary>
+        /// <remarks>
+        ///     Called from a connector's first update rather than at session start: the game makes a block type's own controls
+        ///     when it makes the first block of the type, and controls added before then come before the game's, or upset them.
+        /// </remarks>
+        public void AddControls()
+        {
+            if (_controlsAdded)
+                return;
+            _controlsAdded = true;
+
+            var property = MyAPIGateway.TerminalControls.CreateProperty<string, IMyShipConnector>(DockedConstructProperty);
+            property.Getter = block => DockedConstruct.NameOf(block as IMyShipConnector);
+            property.Setter = delegate { };
+            MyAPIGateway.TerminalControls.AddControl<IMyShipConnector>(property);
+
+            var button = MyAPIGateway.TerminalControls.CreateControl<IMyTerminalControlButton, IMyShipConnector>(SetupButtonId);
+            button.Title = Texts.Id("SprocketConnector.Terminal.Setup");
+            button.Tooltip = Texts.Id("SprocketConnector.Terminal.SetupTip");
+            button.Visible = block => Instance?._workspace != null;
+            button.Action = block => Instance?.OpenSetup(ReadyOf(block));
+            MyAPIGateway.TerminalControls.AddControl<IMyShipConnector>(button);
+
+            var keepClear = MyAPIGateway.TerminalControls.CreateControl<IMyTerminalControlCheckbox, IMyShipConnector>(KeepClearId);
+            _keepClearControl = keepClear;
+            keepClear.Title = Texts.Id("SprocketConnector.Terminal.KeepClear");
+            keepClear.Tooltip = Texts.Id("SprocketConnector.Terminal.KeepClearTip");
+            keepClear.Getter = block => ReadyOf(block)?.Setup.KeepsClear ?? false;
+            // A setup saved by a newer version is kept word for word: this version can neither show nor change its Keep clear.
+            keepClear.Visible = block => !(ReadyOf(block)?.Setup.IsUnreadable ?? false);
+            keepClear.Setter = (block, on) => Instance?.SetKeepClear(ReadyOf(block), on);
+            MyAPIGateway.TerminalControls.AddControl<IMyShipConnector>(keepClear);
+        }
+
+        // The connector of block with its saved setup read, so nothing done to it now is laid over by its first update; null
+        // for a block that is no connector, or a projection, which never reads its storage and has no setup to change.
+        static ConnectorBlock ReadyOf(IMyTerminalBlock block)
+        {
+            var connector = ConnectorBlock.Of(block);
+            return connector != null && connector.ReadStorage() ? connector : null;
+        }
+
+        /// <inheritdoc />
+        public override void Draw()
+        {
+            // The game calls Draw on every session component each frame, whatever its update order; the screen draws while open.
+            _workspace?.Draw();
+        }
+
+        /// <inheritdoc />
+        protected override void UnloadData()
+        {
+            if (MyAPIGateway.Gui != null)
+                MyAPIGateway.Gui.GuiControlRemoved -= OnScreenClosed;
+            // Leaving the world: an open screen closes and is let go without sending, as the channel goes with the world.
+            _unloading = true;
+            _workspace?.Dispose();
+            _workspace = null;
+            Sync?.Close();
+            _holds?.Close();
+            _channel?.Dispose();
+            Instance = null;
+        }
+
+        string TextsFolder => Path.Combine(ModContext.ModPath, "Data", "Localization");
+
+        // The game announces no change of language; the options screen closing is where one can happen, and a closed
+        // screen costs one comparison. Screens opened after it are made in the new language.
+        void OnScreenClosed(object screen)
+        {
+            var language = MyAPIGateway.Session?.Config?.Language;
+            if (language == null || language == Texts.Language)
+                return;
+            Texts.Load(TextsFolder, language.Value);
+            // Item names come from the game in the player's language: the catalog is made again on the next open.
+            _catalog = null;
+        }
+
+        /// <summary>Lets go of any hold on the setup screen of <paramref name="connector" />, closing on the server.</summary>
+        public void ConnectorClosed(ConnectorBlock connector) => _holds?.Drop(connector.Block.EntityId);
+
+        void SetKeepClear(ConnectorBlock connector, bool on)
+        {
+            // A setup saved by a newer version is kept word for word: no script or click changes its Keep clear.
+            if (connector == null || connector.Setup.KeepsClear == on || connector.Setup.IsUnreadable)
+                return;
+            connector.Setup.KeepsClear = on;
+            Sync.ShareKeepClear(connector);
+        }
+
+        // The screen opens only once the server grants it: one player at a time edits a connector's setup.
+        void OpenSetup(ConnectorBlock connector)
+        {
+            if (connector == null || _workspace == null)
+                return;
+            var id = connector.Block.EntityId;
+            // Pressed again while the window is open: it is open already. Pressed again while the server's answer is awaited,
+            // it asks again, so an answer lost on the way never leaves the button dead.
+            if (_open.Contains(id))
+                return;
+            // A setup saved by a newer version of the mod is kept as it is, and not edited by this one.
+            if (connector.Setup.IsUnreadable)
+            {
+                ShowNotice("SprocketConnector.Setup.Unreadable");
+                return;
+            }
+
+            var asked = MyAPIGateway.Session.ElapsedPlayTime;
+            _holds.Ask(id, opens =>
+            {
+                if (_open.Contains(id))
+                    return;
+                // An answer long on its way finds a player who has given up, and a connector gone needs no word: its terminal
+                // closes with it. Either way no screen opens.
+                if (MyAPIGateway.Session.ElapsedPlayTime - asked >= SetupHolds.LongestWait || connector.Block.MarkedForClose || connector.Block.Closed)
+                {
+                    if (opens)
+                        _holds.Release(id);
+                    return;
+                }
+
+                // While another player has the screen open, this one cannot.
+                if (!opens)
+                {
+                    ShowNotice("SprocketConnector.Setup.InUse");
+                    return;
+                }
+
+                // The server sent its setup as it let the screen open, which may be one this version cannot read.
+                if (connector.Setup.IsUnreadable)
+                {
+                    _holds.Release(id);
+                    ShowNotice("SprocketConnector.Setup.Unreadable");
+                    return;
+                }
+
+                // Opening fails, as over a broken modded definition: the screen is handed back first, or no one could open it.
+                try
+                {
+                    ShowSetup(connector);
+                }
+                catch (Exception failure)
+                {
+                    // Not thrown on: this runs in a network handler or a terminal action, where it would take the game down.
+                    _open.Remove(id);
+                    _holds.Release(id);
+                    MyLog.Default.WriteLineAndConsole("SprocketConnector: the setup screen failed to open: " + failure);
+                    ShowNotice("SprocketConnector.Setup.Failed");
+                }
+            });
+        }
+
+        // Opens the screen over a copy of the connector's setup, or over draft where given, a draft already edited and
+        // refused as too large, which the player is to trim.
+        void ShowSetup(ConnectorBlock connector, ConnectorSetup edited = null)
+        {
+            if (_catalog == null)
+                _catalog = ItemCatalog.FromGame();
+            var draft = edited ?? connector.Setup.Copy();
+            var tooLarge = false;
+            var window = new SetupWindow(_workspace, _catalog, Texts.Fill("SprocketConnector.Setup.Title", "name", connector.Block.CustomName), draft, () =>
+            {
+                // A connector already closed has nothing left to set up. One only marked for closing, as when its grid
+                // streams out of this machine's range, still sends: the server, which keeps the block, takes or drops it.
+                if (_unloading || connector.Block.Closed)
+                    return;
+                // Larger than the server takes, it would be refused without a word: the screen opens again on the same
+                // draft instead, with the player told why, so nothing edited is lost.
+                var text = draft.Write();
+                if (ConnectorSetup.SizeOf(text) > ConnectorSetup.LongestDraft)
+                {
+                    tooLarge = true;
+                    return;
+                }
+
+                Sync.ShareLists(connector, text);
+            }, edited != null);
+            // Let go after the draft is sent, which the window does first as it closes.
+            var id = connector.Block.EntityId;
+            Action<IMyEntity> gone = entity => window.Close();
+            connector.Block.OnMarkForClose += gone;
+            window.Closed += reason =>
+            {
+                connector.Block.OnMarkForClose -= gone;
+                _open.Remove(id);
+                // The hold stays the player's while the screen opens again for trimming, once: closed again still too large,
+                // the edits are dropped, so a player who will not trim is never kept in the screen.
+                if (tooLarge && !_unloading && !connector.Block.MarkedForClose)
+                {
+                    if (edited == null)
+                    {
+                        // Guarded as the first opening is: a failure here would otherwise take the game down and keep the hold.
+                        try
+                        {
+                            ShowSetup(connector, draft);
+                            ShowNotice("SprocketConnector.Setup.TooLarge");
+                        }
+                        catch (Exception failure)
+                        {
+                            _open.Remove(id);
+                            _holds.Release(id);
+                            MyLog.Default.WriteLineAndConsole("SprocketConnector: the setup screen failed to open again: " + failure);
+                            ShowNotice("SprocketConnector.Setup.Failed");
+                        }
+
+                        return;
+                    }
+
+                    ShowNotice("SprocketConnector.Setup.TooLargeDropped");
+                }
+                else if (tooLarge && !_unloading)
+                    // Not opened again, as its connector is going: the edits are dropped, and the player told so.
+                    ShowNotice("SprocketConnector.Setup.TooLargeDropped");
+
+                if (!_unloading)
+                    _holds.Release(id);
+            };
+            // Only now the window stands with its way back: a failure before this leaves no screen marked open.
+            _open.Add(id);
+        }
+
+        // Says why the setup screen did not open, under the text's key.
+        void ShowNotice(string key)
+        {
+            MessageBox notice = null;
+            notice = new MessageBox
+            {
+                Message = Markdown.Parse(Texts.Get(key)),
+                ShowsCancel = false,
+                YesText = Texts.Get("SprocketConnector.Setup.Ok"),
+                YesCommand = new RelayCommand(() => notice.Close())
+            };
+            _workspace.Open(notice);
+        }
+    }
+}

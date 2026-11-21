@@ -1,0 +1,25 @@
+## Build output
+[Bb]in/
+[Oo]bj/
+[Dd]ebug/
+[Rr]elease/
+[Ll]og/
+[Ll]ogs/
+
+## IDEs
+.vs/
+.idea/
+.vscode/
+*.user
+*.DotSettings.user
+
+## NuGet
+*.nupkg
+packages/
+
+## MDK2
+mdk.local.ini
+
+## OS
+Thumbs.db
+desktop.ini

@@ -1,0 +1,300 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Every text the mod says, in English, which is the language the others are translated from.
+
+    A text is markdown-lite: **strong**, *emphasis*, a single newline breaks the line and a blank line starts a new
+    paragraph. A name in braces, {name}, is filled in by the mod; keep it as it is, wherever the sentence needs it.
+
+    A translation is a copy of this file named for its language, such as MyTexts.no.resx, holding the texts it
+    translates. Whatever it leaves out is said in English.
+-->
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="SprocketConnector.Terminal.Setup" xml:space="preserve">
+    <value>Transfer setup</value>
+    <comment>Terminal button on a connector that opens its transfer setup screen.</comment>
+  </data>
+  <data name="SprocketConnector.Terminal.SetupTip" xml:space="preserve">
+    <value>Sets what this connector offers to a docked construct, and what it requests from one.</value>
+    <comment>Tooltip of the terminal button that opens the transfer setup screen.</comment>
+  </data>
+  <data name="SprocketConnector.Terminal.KeepClear" xml:space="preserve">
+    <value>Keep clear</value>
+    <comment>Terminal checkbox on a connector. When on, whatever ends up in the connector is moved to a nearby inventory on the same construct.</comment>
+  </data>
+  <data name="SprocketConnector.Terminal.KeepClearTip" xml:space="preserve">
+    <value>Moves whatever ends up in this connector to a nearby inventory on the same construct.</value>
+    <comment>Tooltip of the Keep clear checkbox.</comment>
+  </data>
+  <data name="SprocketConnector.Setup.Title" xml:space="preserve">
+    <value>Connector setup - {name}</value>
+    <comment>Title of the transfer setup window. {name} is the connector&apos;s name.</comment>
+  </data>
+  <data name="SprocketConnector.Setup.Close" xml:space="preserve">
+    <value>Close</value>
+    <comment>Tooltip of the close cross at the right end of the transfer setup window's title.</comment>
+  </data>
+  <data name="SprocketConnector.Setup.Offers" xml:space="preserve">
+    <value>Offers</value>
+    <comment>Tab of the setup window listing what this connector offers to a docked construct.</comment>
+  </data>
+  <data name="SprocketConnector.Setup.Requests" xml:space="preserve">
+    <value>Requests</value>
+    <comment>Tab of the setup window listing what this connector requests from a docked construct.</comment>
+  </data>
+  <data name="SprocketConnector.Setup.OnlyThese" xml:space="preserve">
+    <value>Only these</value>
+    <comment>Word on the mode switch, off side: only what the list names moves. Keep it short; it must fit the switch.</comment>
+  </data>
+  <data name="SprocketConnector.Setup.AllExcept" xml:space="preserve">
+    <value>All except these</value>
+    <comment>Word on the mode switch, on side: everything moves except as the list limits it. Keep it short; it must fit the switch.</comment>
+  </data>
+  <data name="SprocketConnector.Setup.ModeOfferTip" xml:space="preserve">
+    <value>**Only these:** only what the list names may be sent, as each entry limits it.
+
+**All except these:** every item and gas may be sent, except as the list limits it.</value>
+    <comment>Tooltip of the mode switch on the Offers tab.</comment>
+  </data>
+  <data name="SprocketConnector.Setup.ModeRequestTip" xml:space="preserve">
+    <value>**Only these:** only what the list names may be taken, as each entry limits it.
+
+**All except these:** every item and gas may be taken, except as the list limits it.</value>
+    <comment>Tooltip of the mode switch on the Requests tab.</comment>
+  </data>
+  <data name="SprocketConnector.Setup.SearchList" xml:space="preserve">
+    <value>Search the list</value>
+    <comment>Hint in the search box above the list of entries.</comment>
+  </data>
+  <data name="SprocketConnector.Setup.Add" xml:space="preserve">
+    <value>Add...</value>
+    <comment>Button that opens the picker to add items and gases to the list.</comment>
+  </data>
+  <data name="SprocketConnector.Setup.AddTip" xml:space="preserve">
+    <value>Adds items and gases to the list.</value>
+    <comment>Tooltip of the Add... button.</comment>
+  </data>
+  <data name="SprocketConnector.Setup.Remove" xml:space="preserve">
+    <value>Remove this entry.</value>
+    <comment>Tooltip of the remove button on a row of the list.</comment>
+  </data>
+  <data name="SprocketConnector.Setup.Missing" xml:space="preserve">
+    <value>{name} (missing)</value>
+    <comment>Name of an entry whose item the game no longer has, as when its mod was removed. {name} is the item&apos;s internal name.</comment>
+  </data>
+  <data name="SprocketConnector.Limit.All" xml:space="preserve">
+    <value>All</value>
+    <comment>Choice in a row&apos;s drop-down: no limit. Keep it very short; it must fit the drop-down.</comment>
+  </data>
+  <data name="SprocketConnector.Limit.None" xml:space="preserve">
+    <value>None</value>
+    <comment>Choice in a row&apos;s drop-down in all-except mode: none of it moves. Keep it very short.</comment>
+  </data>
+  <data name="SprocketConnector.Limit.HoldBack" xml:space="preserve">
+    <value>Hold back</value>
+    <comment>Choice in a row&apos;s drop-down on the Offers tab: this amount stays behind. Keep it very short.</comment>
+  </data>
+  <data name="SprocketConnector.Limit.Stock" xml:space="preserve">
+    <value>Stock</value>
+    <comment>Choice in a row&apos;s drop-down on the Requests tab: fill up to this amount. Keep it very short.</comment>
+  </data>
+  <data name="SprocketConnector.Limit.Total" xml:space="preserve">
+    <value>Total</value>
+    <comment>Choice in a row&apos;s drop-down: this amount in all, then the entry goes. Keep it very short.</comment>
+  </data>
+  <data name="SprocketConnector.Limit.OfferAllTip" xml:space="preserve">
+    <value>Offer everything the construct holds of these.</value>
+    <comment>Tooltip of the All choice on the Offers tab.</comment>
+  </data>
+  <data name="SprocketConnector.Limit.RequestAllTip" xml:space="preserve">
+    <value>Take as much of these as fits.</value>
+    <comment>Tooltip of the All choice on the Requests tab.</comment>
+  </data>
+  <data name="SprocketConnector.Limit.OfferNoneTip" xml:space="preserve">
+    <value>Never offer any of these.</value>
+    <comment>Tooltip of the None choice on the Offers tab.</comment>
+  </data>
+  <data name="SprocketConnector.Limit.RequestNoneTip" xml:space="preserve">
+    <value>Never take any of these.</value>
+    <comment>Tooltip of the None choice on the Requests tab.</comment>
+  </data>
+  <data name="SprocketConnector.Limit.HoldBackTip" xml:space="preserve">
+    <value>Keep this amount from being sent; offer everything above it.</value>
+    <comment>Tooltip of the Hold back choice.</comment>
+  </data>
+  <data name="SprocketConnector.Limit.StockTip" xml:space="preserve">
+    <value>Take only what is missing to reach this amount.</value>
+    <comment>Tooltip of the Stock choice.</comment>
+  </data>
+  <data name="SprocketConnector.Limit.OfferTotalTip" xml:space="preserve">
+    <value>Offer this amount in total. It counts down as they are sent, and the entry removes itself at zero.</value>
+    <comment>Tooltip of the Total choice on the Offers tab.</comment>
+  </data>
+  <data name="SprocketConnector.Limit.RequestTotalTip" xml:space="preserve">
+    <value>Take this amount in total. It counts down as they arrive, and the entry removes itself at zero.</value>
+    <comment>Tooltip of the Total choice on the Requests tab.</comment>
+  </data>
+  <data name="SprocketConnector.Picker.Title" xml:space="preserve">
+    <value>Add items and gases</value>
+    <comment>Title of the picker window.</comment>
+  </data>
+  <data name="SprocketConnector.Picker.Search" xml:space="preserve">
+    <value>Search by name</value>
+    <comment>Hint in the picker&apos;s search box.</comment>
+  </data>
+  <data name="SprocketConnector.Picker.Add" xml:space="preserve">
+    <value>Add</value>
+    <comment>Button that adds what is ticked in the picker, while nothing is ticked.</comment>
+  </data>
+  <data name="SprocketConnector.Picker.AddCount" xml:space="preserve">
+    <value>Add ({count})</value>
+    <comment>Button that adds what is ticked in the picker. {count} is how many are ticked.</comment>
+  </data>
+  <data name="SprocketConnector.Picker.Cancel" xml:space="preserve">
+    <value>Cancel</value>
+    <comment>Button that closes the picker without adding anything.</comment>
+  </data>
+  <data name="SprocketConnector.Picker.KindTip" xml:space="preserve">
+    <value>Adds every item of this kind as one entry, items that mods add later included. It takes the place of single items of the kind.</value>
+    <comment>Tooltip of a kind&apos;s heading in the picker.</comment>
+  </data>
+  <data name="SprocketConnector.Picker.ReplacesOne" xml:space="preserve">
+    <value>Adding a whole kind replaces 1 item specified individually.
+
+Add anyway?</value>
+    <comment>Asked before adding, where a kind picked whole would replace one item picked on its own.</comment>
+  </data>
+  <data name="SprocketConnector.Picker.ReplacesMany" xml:space="preserve">
+    <value>Adding a whole kind replaces {count} items specified individually.
+
+Add anyway?</value>
+    <comment>Asked before adding, where kinds picked whole would replace several items picked on their own. {count} is how many.</comment>
+  </data>
+  <data name="SprocketConnector.Picker.Confirm" xml:space="preserve">
+    <value>Add</value>
+    <comment>Answer to the question above that adds anyway.</comment>
+  </data>
+  <data name="SprocketConnector.Picker.GoBack" xml:space="preserve">
+    <value>Go back</value>
+    <comment>Answer to the question above that returns to the picker.</comment>
+  </data>
+  <data name="SprocketConnector.Kind.Gas" xml:space="preserve">
+    <value>Gases</value>
+    <comment>Heading over the Gas kind in the picker.</comment>
+  </data>
+  <data name="SprocketConnector.Kind.AllGas" xml:space="preserve">
+    <value>All gases</value>
+    <comment>Name of an entry covering every item of the Gas kind, in the list.</comment>
+  </data>
+  <data name="SprocketConnector.Kind.Ore" xml:space="preserve">
+    <value>Ores</value>
+    <comment>Heading over the Ore kind in the picker.</comment>
+  </data>
+  <data name="SprocketConnector.Kind.AllOre" xml:space="preserve">
+    <value>All ores</value>
+    <comment>Name of an entry covering every item of the Ore kind, in the list.</comment>
+  </data>
+  <data name="SprocketConnector.Kind.Ingot" xml:space="preserve">
+    <value>Ingots</value>
+    <comment>Heading over the Ingot kind in the picker.</comment>
+  </data>
+  <data name="SprocketConnector.Kind.AllIngot" xml:space="preserve">
+    <value>All ingots</value>
+    <comment>Name of an entry covering every item of the Ingot kind, in the list.</comment>
+  </data>
+  <data name="SprocketConnector.Kind.Component" xml:space="preserve">
+    <value>Components</value>
+    <comment>Heading over the Component kind in the picker.</comment>
+  </data>
+  <data name="SprocketConnector.Kind.AllComponent" xml:space="preserve">
+    <value>All components</value>
+    <comment>Name of an entry covering every item of the Component kind, in the list.</comment>
+  </data>
+  <data name="SprocketConnector.Kind.Ammo" xml:space="preserve">
+    <value>Ammo</value>
+    <comment>Heading over the Ammo kind in the picker.</comment>
+  </data>
+  <data name="SprocketConnector.Kind.AllAmmo" xml:space="preserve">
+    <value>All ammo</value>
+    <comment>Name of an entry covering every item of the Ammo kind, in the list.</comment>
+  </data>
+  <data name="SprocketConnector.Kind.Tool" xml:space="preserve">
+    <value>Tools</value>
+    <comment>Heading over the Tool kind in the picker.</comment>
+  </data>
+  <data name="SprocketConnector.Kind.AllTool" xml:space="preserve">
+    <value>All tools</value>
+    <comment>Name of an entry covering every item of the Tool kind, in the list.</comment>
+  </data>
+  <data name="SprocketConnector.Kind.Weapon" xml:space="preserve">
+    <value>Weapons</value>
+    <comment>Heading over the Weapon kind in the picker.</comment>
+  </data>
+  <data name="SprocketConnector.Kind.AllWeapon" xml:space="preserve">
+    <value>All weapons</value>
+    <comment>Name of an entry covering every item of the Weapon kind, in the list.</comment>
+  </data>
+  <data name="SprocketConnector.Kind.Bottle" xml:space="preserve">
+    <value>Bottles</value>
+    <comment>Heading over the Bottle kind in the picker.</comment>
+  </data>
+  <data name="SprocketConnector.Kind.AllBottle" xml:space="preserve">
+    <value>All bottles</value>
+    <comment>Name of an entry covering every item of the Bottle kind, in the list.</comment>
+  </data>
+  <data name="SprocketConnector.Kind.Consumable" xml:space="preserve">
+    <value>Consumables</value>
+    <comment>Heading over the Consumable kind in the picker.</comment>
+  </data>
+  <data name="SprocketConnector.Kind.AllConsumable" xml:space="preserve">
+    <value>All consumables</value>
+    <comment>Name of an entry covering every item of the Consumable kind, in the list.</comment>
+  </data>
+  <data name="SprocketConnector.Kind.Other" xml:space="preserve">
+    <value>Other items</value>
+    <comment>Heading over the Other kind in the picker.</comment>
+  </data>
+  <data name="SprocketConnector.Kind.AllOther" xml:space="preserve">
+    <value>All other items</value>
+    <comment>Name of an entry covering every item of the Other kind, in the list.</comment>
+  </data>
+  <data name="SprocketConnector.Setup.InUse" xml:space="preserve">
+    <value>This screen has been opened by another player.</value>
+    <comment>Shown in place of a connector's setup screen while another player has it open; only one player at a time may edit it.</comment>
+  </data>
+  <data name="SprocketConnector.Setup.Ok" xml:space="preserve">
+    <value>OK</value>
+    <comment>Button that closes the notice above.</comment>
+  </data>
+  <data name="SprocketConnector.Setup.Unreadable" xml:space="preserve">
+    <value>This connector was set up by a newer version of the mod. Update the mod to change its setup.</value>
+    <comment>Shown in place of a connector's setup screen when its setup was saved in a newer format, which this version keeps but cannot read.</comment>
+  </data>
+  <data name="SprocketConnector.Picker.TooMany" xml:space="preserve">
+    <value>A list holds at most {count} entries. Untick some, or add a whole kind instead.</value>
+    <comment>Tooltip of the picker's Add button while more is ticked than the list has room for. {count} is the most a list holds.</comment>
+  </data>
+  <data name="SprocketConnector.Setup.TooLarge" xml:space="preserve">
+    <value>This setup is too large to save. Remove some entries, or use whole kinds, and close the screen again.</value>
+    <comment>Shown over the setup screen, opened again on the same edits, when they are larger than the server accepts.</comment>
+  </data>
+  <data name="SprocketConnector.Setup.TooLargeDropped" xml:space="preserve">
+    <value>This setup is still too large to save, and your changes were not kept.</value>
+    <comment>Shown when the setup screen, opened again for trimming, is closed with the setup still larger than the server accepts.</comment>
+  </data>
+  <data name="SprocketConnector.Setup.Failed" xml:space="preserve">
+    <value>The setup screen could not open. The game's log says why.</value>
+    <comment>Shown when the setup screen fails to open, as over a broken item definition from another mod.</comment>
+  </data>
+</root>

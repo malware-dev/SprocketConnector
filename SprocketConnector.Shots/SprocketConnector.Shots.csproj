@@ -1,0 +1,59 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <!-- Draws the setup screen to pictures on the desktop, with the game's fonts, over a made-up setup: for judging how it
+         looks without starting the game. Nothing here goes into the mod. -->
+    <PropertyGroup>
+        <OutputType>Exe</OutputType>
+        <TargetFramework>net48</TargetFramework>
+        <UseWPF>true</UseWPF>
+        <LangVersion>latest</LangVersion>
+        <Nullable>annotations</Nullable>
+        <ImplicitUsings>disable</ImplicitUsings>
+        <Platforms>x64</Platforms>
+        <PlatformTarget>x64</PlatformTarget>
+        <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+        <IsPackable>false</IsPackable>
+        <SpaceEngineersBinCopyLocal>true</SpaceEngineersBinCopyLocal>
+        <Configurations>Release;Debug</Configurations>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <PackageReference Include="DirectXTexNet" Version="1.0.1" />
+        <PackageReference Include="Mal.MdkModMixin.Network" Version="1.0.1" />
+        <PackageReference Include="Mal.Mdk2.References" Version="2.2.9">
+            <PrivateAssets>all</PrivateAssets>
+            <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+        </PackageReference>
+    </ItemGroup>
+
+    <!-- Only the game assemblies Lumel uses, as Lumel's own tests take them. -->
+    <Target Name="ReferenceOnlyWhatLumelUses" AfterTargets="SpaceEngineers">
+        <ItemGroup>
+            <Reference Remove="System.Collections.Immutable;Sandbox.Graphics;VRage.Audio;VRage.Render;VRage.Render11;VRage.Scripting" />
+        </ItemGroup>
+    </Target>
+
+    <!-- Lumel, compiled here from its source package as the mod compiles it, and the game's screen drawn on a desktop. The
+         version is kept the same as the mod's, and handed to the program, which reads Lumel's pictures from the package. -->
+    <PropertyGroup>
+        <LumelVersion>1.0.0-beta.5</LumelVersion>
+    </PropertyGroup>
+    <ItemGroup>
+        <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+            <_Parameter1>LumelVersion</_Parameter1>
+            <_Parameter2>$(LumelVersion)</_Parameter2>
+        </AssemblyAttribute>
+    </ItemGroup>
+    <ItemGroup>
+        <PackageReference Include="Mal.MdkModMixin.Lumel" Version="$(LumelVersion)" />
+        <PackageReference Include="Mal.MdkModMixin.Lumel.Sim" Version="1.0.0-beta.1" />
+    </ItemGroup>
+
+    <!-- The setup screen and the setup it edits, compiled as the mod ships them; nothing is asked of a server. -->
+    <ItemGroup>
+        <Compile Include="..\SprocketConnector\Texts.cs" Link="Texts.cs" />
+        <Compile Include="..\SprocketConnector\SetupScreen\*.cs" Link="SetupScreen\%(Filename)%(Extension)" />
+        <Compile Include="..\SprocketConnector\Setup\ConnectorSetup.cs;..\SprocketConnector\Setup\TransferList.cs;..\SprocketConnector\Setup\TransferEntry.cs;..\SprocketConnector\Setup\EntryLimit.cs;..\SprocketConnector\Setup\ItemKind.cs;..\SprocketConnector\Setup\ItemKinds.cs"
+                 Link="Setup\%(Filename)%(Extension)" />
+    </ItemGroup>
+</Project>
