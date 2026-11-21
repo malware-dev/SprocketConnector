@@ -63,7 +63,8 @@ touches the license line, the terminal ids and channel name (fixed once released
 - `SprocketConnector.Shots` draws the setup screen to pictures through Lumel.Sim, for judging looks without the game.
 - **Keep clear** (Mal, 2026-11-20): a checkbox in the connector's terminal, saved with the setup. Whatever ends up in
   the connector's own inventory is pushed to a nearby inventory on the same construct, on the inventory's change event,
-  on the server. The setting exists; the moving is built with stage 3.
+  on the server. Never into a connector, so connectors never pass items back and forth.
+  The setting exists; the moving is built with stage 3.
 - Inventories are tried in tiers (Mal, 2026-11-20, from his earlier logistics mod): cargo containers first, then every
   other inventory of the construct's conveyor system, nearest first within a tier. An inventory's own constraints
   decide what it takes, so a reactor takes only fuel. The same tiers place what a push or pull delivers into the
@@ -95,6 +96,104 @@ touches the license line, the terminal ids and channel name (fixed once released
   out lives on as every connector's "Throw out" toggle (Mal, 2026-11-21). A review claiming otherwise is out of date.
 - Built in stages.
 
+## Moving on the server (learned from the game's sources, 2026-11-21)
+
+Stage 3's base. In our own words; the sources are Keen's and are never quoted here.
+
+- **Inventories sync themselves.** Each inventory is its own network object, streamed with its grid, and any change
+  the server makes through the mod API reaches every player that has the grid: a player streaming it in later gets
+  the whole contents then, and one not looking at it may get the change late, never not at all. So all moving is
+  done on the server, and a player's machine only asks for a push or pull. On a player's machine a transfer does
+  nothing.
+- **Across a docked pair.** The mod API's transfer works between any two inventories, on any grids. The overloads
+  taking item indexes have a `checkConnection` flag: on, it runs the conveyor test (path, tube size, the source
+  block owner's access); off, there is no check at all. The mod always leaves it on, and adds no ownership check on the inventories items
+  move between (it does check a player's access to the connector pressed, under Push and pull). A locked
+  connector joins both conveyor networks, unless either side trades, so the checked transfer works across it too, once the game has
+  recomputed them.
+- **A transfer's true result is not what it returns.** It reports success once the connection test passes, even
+  when nothing moved: the destination refusing the item, refusing everything, or full. It may also move only what
+  fits. Compare amounts before and after.
+- **Adding items** (`AddItems`) skips the destination's item rules and drops silently what does not fit: test with
+  `CanAddItemAmount` first, which checks volume, mass and the rules. Volume, mass and slot limits apply only to
+  constrained inventories, which every block's is.
+- **Gases.** A tank's level is set with `IMyGasTank.ChangeFilledRatio`, with `updateSync` on so the game sends it to
+  every player, as its own filling does. Changes smaller than a ten-thousandth of the tank are kept on the server
+  until a larger one goes out.
+- **Keep clear's trigger.** An inventory's base type (`MyInventoryBase`, whitelisted for mods) raises events as items
+  arrive (`ContentsAdded`, `ContentsChanged`), and a connector collecting items or picking them up raises them on the
+  server. No polling.
+
+## Reachability cache (agreed 2026-11-21)
+
+Moving uses the game's conveyor check (Mal: "Of course it must"), cached and updated only when it has to be.
+
+- What the game gives mods: no signal when a conveyor network changes, and only a per-pair check that searches the
+  whole network on every call (its one-pass query is not open to mods). Reachability differs per item (sorter
+  filters, the large-tube rule for items over 0.25 m) and per direction (one-way lines).
+- Each construct caches its inventories in tiers (cargo first, then the rest, nearest first). Each locked connector
+  pair caches, per item type and direction, which inventories across it were found reachable and which refused,
+  filled in as a job first asks, and is dropped on undocking.
+- Events mark a cache dirty, a construct's and every pair's it takes part in; it is rebuilt when next used, so a
+  burst of welding costs one rebuild. They are: blocks added or removed, grids split or merged, connectors locking
+  or unlocking, rotors, pistons and hinges attaching or detaching, ownership changes, blocks damaged or repaired,
+  any block turned on or off, and faction changes (the session's faction event).
+- Three changes raise nothing a mod sees: a sorter's filter, a connector's trading setting, and a grid's power.
+  Each job compares the constructs' sorter filters and connectors' trading settings with what the cache was built
+  from as it starts, and marks it dirty on any difference. Power has no sign at all: refusals expire after a minute,
+  so an inventory that becomes reachable that way may be skipped for up to a minute.
+- Every item transfer runs the game's check (gases are set on the tank, outside it, and get their own check in
+  stage 5), so a stale cache never moves what it should not: it decides only what is worth trying and in what order.
+
+## Push and pull (agreed 2026-11-21)
+
+- **Automatic** (Mal, 2026-11-21: "this is all intended to be fully automatic"): the mod itself runs one exchange
+  as two connectors lock, both ways (A's offers against B's requests, and B's against A's). It tops up stock levels
+  on docking, not for as long as the ship stays. A terminal checkbox, Automatic, on by default and saved with the
+  setup, turns it off for a connector; an exchange runs by itself only if both connectors have it on (Mal,
+  2026-11-21), so either owner can make every exchange a manual one.
+- "Push" and "Pull" are terminal actions on the connector (toolbars, button panels, timer blocks, later Sprocket),
+  whatever Automatic says: by hand where it is off, and to exchange again while docked. No terminal buttons for them
+  (Mal, 2026-11-21).
+- **Access follows the game's rules** (Mal, 2026-11-21). An action run on the server (timer blocks, programmable
+  blocks, button panels, a host's toolbar) starts the move with no player check: the game applied its own rules
+  when the block's toolbar was set up, and an owner who puts Pull on a button panel anyone may use lets anyone pull.
+  On a player's machine an action sends one message (connector and direction), with no reply; the server moves only
+  for its sender, as the network reports it and never an id in the message, with terminal access to the connector
+  pressed (the setup screen's test). Either way the connector must be locked to another and both setups readable.
+  Access to the other side is not needed: its lists are its owner's consent.
+- **Ownership direction.** The game's check is against the owner of the block items leave: for Pull on A the items
+  leave B, so B's owner's standing with A's blocks decides, besides B's lists.
+- **Trade mode.** The game joins two connectors' conveyors only when neither trades, and refuses a trading connector
+  as a conveyor endpoint: items cross it only by the game's trade screen. So with trading on either side nothing
+  moves, by the game's own check, and the mod adds nothing to it.
+- No feedback in stage 3 but the items arriving; a "last push" line in the connector's terminal may come later.
+- **Amounts.** Per item type the amount is the least of what is offered, what is wanted and what fits; nothing moves
+  at 0. Offered, with H held by the source construct: only-these gives All H, Hold back n max(0, H - n), unlisted 0;
+  all-except gives unlisted H, None 0, Hold back n max(0, H - n). Wanted, with D held by the destination:
+  only-these gives All no limit, Stock n max(0, n - D), unlisted 0; all-except gives unlisted no limit, None 0,
+  Stock n max(0, n - D). A Total gives 0 on both sides until stage 4 counts totals down (Mal, 2026-11-21), so no
+  press sends one twice. A whole kind is All (None in all-except); where a saved setup holds an item beside its
+  kind, the item's own entry wins. A connector with no setup offers and requests nothing, so pushing to a ship
+  without the mod moves nothing.
+- **Both ways.** An item type that both directions' lists would move moves in neither, for an exchange and a press
+  alike: the two sides' lists contradict each other, and moving it would only send it back and forth.
+- **Where.** Items are taken from and put into inventories by the tiers (cargo first, then every other inventory,
+  nearest first), with no exceptions for what is taken (Mal, 2026-11-21: "No such limitations. If they don't want
+  those gone, they must not set that up."): a reactor's uranium or a turret's ammo goes if the lists say so. Nothing
+  is ever put into a connector. Every move is the game's transfer, never adding items, so each inventory's own rules
+  decide what it takes.
+- **Jobs.** A direction of an exchange, or a press, is a job on the server, keyed by the connector pair and the
+  direction: Push on A and Pull on B are the same job, an automatic exchange is two jobs, and a press for a job
+  already waiting or running is that job and adds nothing. A job first waits until the game reports the two sides
+  connected (it joins their conveyor networks only at a later rebuild), checking once a second for the first 10
+  seconds and every 10 seconds after, with no limit; the wait ends only on undocking, so a trading pair costs one
+  check every 10 seconds. A job's plan is only the item types that may move: before each transfer that type's amount
+  is worked out again from live counts of both constructs, so jobs running at once (a station serving two ships)
+  never overshoot a hold back or a stock level. A few transfers a tick run across all jobs, each a full conveyor
+  search, starting at about 10 calls a tick and tuned in the game; each goes straight from a source inventory to a
+  destination inventory and is checked by the amounts before and after. A job ends when no type has anything left
+  to move, or on undocking.
 ## Sprocket's mod API
 
 - The wrapper is `Sprocket.ModSupport` (`..\Sprocket\src\Sprocket.ModSupport`), to become the package
@@ -109,8 +208,9 @@ touches the license line, the terminal ids and channel name (fixed once released
    whose id never changes once released. Written; not yet game tested.
 2. Setup data: offer and request lists, their modes, counts and "ever" entries; saved on the block, synced, edited
    on a basic setup screen.
-3. Item push and pull, as terminal actions (buttons, toolbars, timer blocks): the mod works on its own, without
-   Sprocket (Mal, 2026-11-20), and Sprocket is one more way to call them.
+3. Item push and pull: the automatic exchange on lock, with its Automatic checkbox, and Push and Pull as terminal
+   actions (toolbars, button panels, timer blocks; no terminal buttons), and Keep clear's moving: the mod works on its own, without Sprocket
+   (Mal, 2026-11-20), and Sprocket is one more way to call them.
 4. "Ever" entries counting down and deleting themselves.
 5. Gases.
 6. Sprocket integration: push and pull as Sprocket actions, and whatever the mod API lacks, asked of `sprocket-main`.
@@ -123,5 +223,9 @@ box counting once; one player at a time per screen, and the lock released on dis
 server's value arrives; a connector's setup read on a pasted or streamed grid; a grid split or merge keeping the
 connector the same block, so a screen open over it keeps its lock; the setup text staying within the game's network
 message size; and a second world loaded in the same game run getting the terminal controls once.
+
+To check in the game before stage 3 counts as done: that a toolbar press runs only on the presser's machine, so the
+message is needed, and one press never runs both there and on the server; how long the conveyor rebuild after a lock
+takes; and that a player with access only to A cannot drain an enemy B.
 
 Licensed MAL-SEMods 1.0. Repository: `malware-dev/SprocketConnector`, private.
