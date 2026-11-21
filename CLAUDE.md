@@ -68,7 +68,7 @@ touches the license line, the terminal ids and channel name (fixed once released
 - Inventories are tried in tiers (Mal, 2026-11-20, from his earlier logistics mod): cargo containers first, then every
   other inventory of the construct's conveyor system, nearest first within a tier. An inventory's own constraints
   decide what it takes, so a reactor takes only fuel. The same tiers place what a push or pull delivers into the
-  receiving construct (Mal, 2026-11-20).
+  receiving construct (Mal, 2026-11-20). Nothing is ever put into a connector, by either.
 - The picker is multi-select as Sprocket's block picker is (Mal, 2026-11-21: "check how Sprocket does multiselect"):
   each row has a box at its head that takes it as well as the rest; a plain press takes that row alone and a second
   press in quick succession adds it at once; Ctrl takes it as well; Shift takes the run from the last row pressed.
@@ -140,7 +140,7 @@ Moving uses the game's conveyor check (Mal: "Of course it must"), cached and upd
   any block turned on or off, and faction changes (the session's faction event).
 - Three changes raise nothing a mod sees: a sorter's filter, a connector's trading setting, and a grid's power.
   Each job compares the constructs' sorter filters and connectors' trading settings with what the cache was built
-  from as it starts, and marks it dirty on any difference. Power has no sign at all: refusals expire after a minute,
+  from as it starts, once per job, and marks it dirty on any difference; a change during a job is seen by the next. Power has no sign at all: refusals expire after a minute,
   so an inventory that becomes reachable that way may be skipped for up to a minute.
 - Every item transfer runs the game's check (gases are set on the tank, outside it, and get their own check in
   stage 5), so a stale cache never moves what it should not: it decides only what is worth trying and in what order.
@@ -193,7 +193,9 @@ Moving uses the game's conveyor check (Mal: "Of course it must"), cached and upd
   never overshoot a hold back or a stock level. A few transfers a tick run across all jobs, each a full conveyor
   search, starting at about 10 calls a tick and tuned in the game; each goes straight from a source inventory to a
   destination inventory and is checked by the amounts before and after. A job ends when no type has anything left
-  to move, or on undocking.
+  to move, or on undocking. A setup change, or Automatic going off for an automatic job, makes a waiting or running
+  job plan again from the setups as they now are, and ends it if nothing is left to move.
+
 ## Sprocket's mod API
 
 - The wrapper is `Sprocket.ModSupport` (`..\Sprocket\src\Sprocket.ModSupport`), to become the package

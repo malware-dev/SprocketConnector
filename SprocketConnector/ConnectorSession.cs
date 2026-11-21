@@ -27,13 +27,14 @@ namespace SprocketConnector
         // The id of the terminal button that opens the setup screen; fixed once released, as stage 3 makes toolbar actions of these ids.
         const string SetupButtonId = "SprocketConnector_Setup";
 
-        // The id of the terminal checkbox that keeps the connector clear; fixed once released, as stage 3 makes toolbar actions of these ids.
+        // The ids of the terminal checkboxes; fixed once released, as players' scripts and toolbars name them.
         const string KeepClearId = "SprocketConnector_KeepClear";
+        const string AutomaticId = "SprocketConnector_Automatic";
 
         // Static because the game keeps a block type's terminal controls for the whole run, world after world: they are added
         // once, and reach whichever session is running through Instance.
         static bool _controlsAdded;
-        static IMyTerminalControlCheckbox _keepClearControl;
+        static readonly List<IMyTerminalControlCheckbox> _switchControls = new List<IMyTerminalControlCheckbox>();
 
         NetworkChannel _channel;
         SetupHolds _holds;
@@ -57,7 +58,11 @@ namespace SprocketConnector
             _holds = new SetupHolds(_channel, id => _open.Contains(id));
             Sync = new SetupSync(_channel, _holds);
             // The game redraws a terminal control only when told: a setting from the server tells it.
-            Sync.KeepClearShown += () => _keepClearControl?.UpdateVisual();
+            Sync.SwitchesShown += () =>
+            {
+                foreach (var control in _switchControls)
+                    control.UpdateVisual();
+            };
             if (!MyAPIGateway.Utilities.IsDedicated)
                 _workspace = new Workspace("SprocketConnector");
         }
@@ -96,15 +101,22 @@ namespace SprocketConnector
             button.Action = block => Instance?.OpenSetup(ReadyOf(block));
             MyAPIGateway.TerminalControls.AddControl<IMyShipConnector>(button);
 
-            var keepClear = MyAPIGateway.TerminalControls.CreateControl<IMyTerminalControlCheckbox, IMyShipConnector>(KeepClearId);
-            _keepClearControl = keepClear;
-            keepClear.Title = Texts.Id("SprocketConnector.Terminal.KeepClear");
-            keepClear.Tooltip = Texts.Id("SprocketConnector.Terminal.KeepClearTip");
-            keepClear.Getter = block => ReadyOf(block)?.Setup.KeepsClear ?? false;
-            // A setup saved by a newer version is kept word for word: this version can neither show nor change its Keep clear.
-            keepClear.Visible = block => !(ReadyOf(block)?.Setup.IsUnreadable ?? false);
-            keepClear.Setter = (block, on) => Instance?.SetKeepClear(ReadyOf(block), on);
-            MyAPIGateway.TerminalControls.AddControl<IMyShipConnector>(keepClear);
+            AddSwitch(KeepClearId, SetupSwitch.KeepClear, "SprocketConnector.Terminal.KeepClear", "SprocketConnector.Terminal.KeepClearTip");
+            AddSwitch(AutomaticId, SetupSwitch.Automatic, "SprocketConnector.Terminal.Automatic", "SprocketConnector.Terminal.AutomaticTip");
+        }
+
+        static void AddSwitch(string id, SetupSwitch which, string title, string tip)
+        {
+            var control = MyAPIGateway.TerminalControls.CreateControl<IMyTerminalControlCheckbox, IMyShipConnector>(id);
+            _switchControls.Add(control);
+            control.Title = Texts.Id(title);
+            control.Tooltip = Texts.Id(tip);
+            // No setup to show, as on a projection: a new connector's value, which is automatic and not keeping clear.
+            control.Getter = block => ReadyOf(block)?.Setup.Get(which) ?? which == SetupSwitch.Automatic;
+            // A setup saved by a newer version is kept word for word: this version can neither show nor change its switches.
+            control.Visible = block => !(ReadyOf(block)?.Setup.IsUnreadable ?? false);
+            control.Setter = (block, on) => Instance?.SetSwitch(ReadyOf(block), which, on);
+            MyAPIGateway.TerminalControls.AddControl<IMyShipConnector>(control);
         }
 
         // The connector of block with its saved setup read, so nothing done to it now is laid over by its first update; null
@@ -154,13 +166,13 @@ namespace SprocketConnector
         /// <summary>Lets go of any hold on the setup screen of <paramref name="connector" />, closing on the server.</summary>
         public void ConnectorClosed(ConnectorBlock connector) => _holds?.Drop(connector.Block.EntityId);
 
-        void SetKeepClear(ConnectorBlock connector, bool on)
+        void SetSwitch(ConnectorBlock connector, SetupSwitch which, bool on)
         {
-            // A setup saved by a newer version is kept word for word: no script or click changes its Keep clear.
-            if (connector == null || connector.Setup.KeepsClear == on || connector.Setup.IsUnreadable)
+            // A setup saved by a newer version is kept word for word: no script or click changes its switches.
+            if (connector == null || connector.Setup.Get(which) == on || connector.Setup.IsUnreadable)
                 return;
-            connector.Setup.KeepsClear = on;
-            Sync.ShareKeepClear(connector);
+            connector.Setup.Set(which, on);
+            Sync.ShareSwitch(connector, which);
         }
 
         // The screen opens only once the server grants it: one player at a time edits a connector's setup.

@@ -14,6 +14,7 @@ namespace SprocketConnector.Setup
         const string RequestsWord = "request";
         const string AllExceptWord = "except";
         const string KeepClearLine = "keep clear";
+        const string ManualLine = "manual";
         const string KindPrefix = "kind:";
 
         /// <summary>The most entries one list holds: far past any real setup, and it bounds what an untrusted one costs to read.</summary>
@@ -31,7 +32,7 @@ namespace SprocketConnector.Setup
         /// </remarks>
         public const int LongestSize = 2 * MostEntries * LongestLine + 64;
 
-        /// <summary>The most bytes a setup edited on the screen may take, leaving room for what the server adds as it takes the lists, such as its own Keep clear line.</summary>
+        /// <summary>The most bytes a setup edited on the screen may take, leaving room for what the server adds as it takes the lists, such as its own switch lines.</summary>
         public const int LongestDraft = LongestSize - 64;
 
         /// <summary>Returns how many bytes <paramref name="text" />, a setup as <see cref="Write" /> writes it, takes on the network.</summary>
@@ -48,8 +49,23 @@ namespace SprocketConnector.Setup
         /// <summary>Whether whatever lands in the connector's own inventory is moved on to a nearby inventory of its construct.</summary>
         public bool KeepsClear;
 
+        /// <summary>Whether the connector exchanges by itself as it locks; on unless turned off.</summary>
+        public bool IsAutomatic = true;
+
         /// <summary>Returns true if the connector has no setup, and behaves as one without the mod.</summary>
-        public bool IsEmpty => _unreadable == null && !KeepsClear && Offers.IsEmpty && Requests.IsEmpty;
+        public bool IsEmpty => _unreadable == null && !KeepsClear && IsAutomatic && Offers.IsEmpty && Requests.IsEmpty;
+
+        /// <summary>Returns whether <paramref name="which" /> is on.</summary>
+        public bool Get(SetupSwitch which) => which == SetupSwitch.KeepClear ? KeepsClear : IsAutomatic;
+
+        /// <summary>Turns <paramref name="which" /> on or off.</summary>
+        public void Set(SetupSwitch which, bool on)
+        {
+            if (which == SetupSwitch.KeepClear)
+                KeepsClear = on;
+            else
+                IsAutomatic = on;
+        }
 
         /// <summary>Returns true if the setup was saved by a newer version of the mod, in a format this one cannot read.</summary>
         /// <remarks>It is kept and written back unchanged, moves nothing, and is not to be edited.</remarks>
@@ -65,7 +81,7 @@ namespace SprocketConnector.Setup
 
         /// <summary>Returns the setup as text, for the block's storage and the network.</summary>
         /// <remarks>
-        ///     A persisted format: line one is the format version; then <c>keep clear</c> where set; <c>offer except</c> or <c>request except</c>
+        ///     A persisted format: line one is the format version; then <c>keep clear</c> where set; <c>manual</c> where not automatic; <c>offer except</c> or <c>request except</c>
         ///     where set, and one line per entry as <c>offer|request limit amount definition-id</c> or <c>... kind:Ingot</c> for a whole kind, the id last since a
         ///     subtype may hold spaces.
         /// </remarks>
@@ -77,6 +93,8 @@ namespace SprocketConnector.Setup
             text.Append(FormatVersion).Append('\n');
             if (KeepsClear)
                 text.Append(KeepClearLine).Append('\n');
+            if (!IsAutomatic)
+                text.Append(ManualLine).Append('\n');
             WriteList(text, OffersWord, Offers);
             WriteList(text, RequestsWord, Requests);
             return text.ToString();
@@ -108,6 +126,8 @@ namespace SprocketConnector.Setup
                 var line = lines[i].TrimEnd('\r');
                 if (line == KeepClearLine)
                     KeepsClear = true;
+                else if (line == ManualLine)
+                    IsAutomatic = false;
                 else
                     ReadLine(line);
             }
@@ -164,11 +184,12 @@ namespace SprocketConnector.Setup
             return slash > 0 && MyDefinitionId.TryParse(text.Substring(0, slash), text.Substring(slash + 1), out what);
         }
 
-        /// <summary>Removes every entry, sets both lists to only these, and stops keeping the connector clear.</summary>
+        /// <summary>Removes every entry, sets both lists to only these, and sets the switches as a new connector has them.</summary>
         public void Clear()
         {
             _unreadable = null;
             KeepsClear = false;
+            IsAutomatic = true;
             Offers.IsAllExcept = false;
             Offers.Entries.Clear();
             Requests.IsAllExcept = false;

@@ -53,7 +53,7 @@
     <ItemGroup>
         <Compile Include="..\SprocketConnector\Texts.cs" Link="Texts.cs" />
         <Compile Include="..\SprocketConnector\SetupScreen\*.cs" Link="SetupScreen\%(Filename)%(Extension)" />
-        <Compile Include="..\SprocketConnector\Setup\ConnectorSetup.cs;..\SprocketConnector\Setup\TransferList.cs;..\SprocketConnector\Setup\TransferEntry.cs;..\SprocketConnector\Setup\EntryLimit.cs;..\SprocketConnector\Setup\ItemKind.cs;..\SprocketConnector\Setup\ItemKinds.cs"
+        <Compile Include="..\SprocketConnector\Setup\ConnectorSetup.cs;..\SprocketConnector\Setup\TransferList.cs;..\SprocketConnector\Setup\TransferEntry.cs;..\SprocketConnector\Setup\EntryLimit.cs;..\SprocketConnector\Setup\ItemKind.cs;..\SprocketConnector\Setup\ItemKinds.cs;..\SprocketConnector\Setup\SetupSwitch.cs"
                  Link="Setup\%(Filename)%(Extension)" />
     </ItemGroup>
 </Project>

@@ -37,6 +37,14 @@
     <value>Moves whatever ends up in this connector to a nearby inventory on the same construct.</value>
     <comment>Tooltip of the Keep clear checkbox.</comment>
   </data>
+  <data name="SprocketConnector.Terminal.Automatic" xml:space="preserve">
+    <value>Automatic</value>
+    <comment>Terminal checkbox on a connector. When on, the connector exchanges items by its lists as it locks, if the other connector is automatic too.</comment>
+  </data>
+  <data name="SprocketConnector.Terminal.AutomaticTip" xml:space="preserve">
+    <value>Exchanges items by this connector's lists as it locks to another, if that one is automatic too. Off, items move only by the Push and Pull actions.</value>
+    <comment>Tooltip of the Automatic checkbox.</comment>
+  </data>
   <data name="SprocketConnector.Setup.Title" xml:space="preserve">
     <value>Connector setup - {name}</value>
     <comment>Title of the transfer setup window. {name} is the connector&apos;s name.</comment>

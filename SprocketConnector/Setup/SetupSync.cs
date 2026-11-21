@@ -32,7 +32,7 @@ namespace SprocketConnector.Setup
             _holds = holds;
             _isServer = NetworkChannel.Network.IsServer;
             _channel.ListenFor<SetupChange>(Changed);
-            _channel.ListenFor<KeepClearChange>(KeepClearChanged);
+            _channel.ListenFor<SwitchChange>(SwitchChanged);
             if (_isServer)
             {
                 // Letting a player open the screen sends them the setup as the server holds it first, so the draft is never made from an old copy.
@@ -45,22 +45,25 @@ namespace SprocketConnector.Setup
             }
         }
 
-        /// <summary>Raised as a setup or Keep clear setting from elsewhere is applied on this machine, so an open terminal shows its Keep clear.</summary>
-        public event Action KeepClearShown;
+        /// <summary>Raised as a setup or switch from elsewhere is applied on this machine, so an open terminal shows its switches.</summary>
+        public event Action SwitchesShown;
+
+        /// <summary>Raised on the server as a connector's setup or switches change, so work planned from them is planned again.</summary>
+        public event Action<ConnectorBlock> SetupChanged;
 
         /// <summary>Adds the message types the sync sends to <paramref name="builder" />.</summary>
         public static NetworkChannel.Builder Carry(NetworkChannel.Builder builder)
         {
             return builder
                 .UsingModel<SetupChange>(SetupChange.SizeOf, SetupChange.Read, SetupChange.Write)
-                .UsingModel<KeepClearChange>(KeepClearChange.SizeOf, KeepClearChange.Read, KeepClearChange.Write);
+                .UsingModel<SwitchChange>(SwitchChange.SizeOf, SwitchChange.Read, SwitchChange.Write);
         }
 
         /// <summary>Stops listening.</summary>
         public void Close()
         {
             _channel.StopListeningFor<SetupChange>(Changed);
-            _channel.StopListeningFor<KeepClearChange>(KeepClearChanged);
+            _channel.StopListeningFor<SwitchChange>(SwitchChanged);
         }
 
         /// <summary>Sends <paramref name="lists" />, a setup just edited on this machine's setup screen, to be taken for <paramref name="connector" />'s lists.</summary>
@@ -80,18 +83,23 @@ namespace SprocketConnector.Setup
             SendSetupToAll(connector);
         }
 
-        // The lists are the screen's; Keep clear stays as the server has it, set from the terminal meanwhile.
-        static void ApplyLists(ConnectorBlock connector, string lists)
+        // The lists are the screen's; the switches stay as the server has them, set from the terminal meanwhile.
+        void ApplyLists(ConnectorBlock connector, string lists)
         {
             var keepsClear = connector.Setup.KeepsClear;
+            var isAutomatic = connector.Setup.IsAutomatic;
             connector.Setup.Read(lists);
             connector.Setup.KeepsClear = keepsClear;
+            connector.Setup.IsAutomatic = isAutomatic;
+            SetupChanged?.Invoke(connector);
         }
 
-        /// <summary>Sends the Keep clear setting of <paramref name="connector" />, just set on this machine, to where it counts.</summary>
-        public void ShareKeepClear(ConnectorBlock connector)
+        /// <summary>Sends the switch <paramref name="which" /> of <paramref name="connector" />, just set on this machine, to where it counts.</summary>
+        public void ShareSwitch(ConnectorBlock connector, SetupSwitch which)
         {
-            var change = KeepClear(connector);
+            var change = Switch(connector, which);
+            if (_isServer)
+                SetupChanged?.Invoke(connector);
             if (_isServer)
                 SendToAll(change);
             else
@@ -123,7 +131,7 @@ namespace SprocketConnector.Setup
                 // The storage first, marked read, so the block's first update never lays its older copy over the server's.
                 connector.ReadStorage();
                 connector.Setup.Read(change.Setup);
-                KeepClearShown?.Invoke();
+                SwitchesShown?.Invoke();
                 return;
             }
 
@@ -153,7 +161,7 @@ namespace SprocketConnector.Setup
             SendSetupToAll(connector);
         }
 
-        void KeepClearChanged(ushort channelId, KeepClearChange change, ulong sender, bool fromServer)
+        void SwitchChanged(ushort channelId, SwitchChange change, ulong sender, bool fromServer)
         {
             var connector = Find(change.Connector);
             if (connector == null)
@@ -164,8 +172,8 @@ namespace SprocketConnector.Setup
                     return;
                 // The storage first, marked read, so the block's first update never lays its older copy over the server's.
                 connector.ReadStorage();
-                connector.Setup.KeepsClear = change.On != 0;
-                KeepClearShown?.Invoke();
+                connector.Setup.Set(change.Switch, change.On != 0);
+                SwitchesShown?.Invoke();
                 return;
             }
 
@@ -173,14 +181,15 @@ namespace SprocketConnector.Setup
             // bytes, and no secret.
             if (!MayChange(connector, sender) || connector.Setup.IsUnreadable)
             {
-                _channel.Send(KeepClear(connector), sender, true);
+                _channel.Send(Switch(connector, change.Switch), sender, true);
                 return;
             }
 
-            connector.Setup.KeepsClear = change.On != 0;
-            SendToAll(KeepClear(connector));
+            connector.Setup.Set(change.Switch, change.On != 0);
+            SetupChanged?.Invoke(connector);
+            SendToAll(Switch(connector, change.Switch));
             // A host is a player too: its open terminal shows the change.
-            KeepClearShown?.Invoke();
+            SwitchesShown?.Invoke();
         }
 
         // Only a setup that fits a message travels: one kept word for word from a newer version may be any size, and is left
@@ -199,8 +208,8 @@ namespace SprocketConnector.Setup
                 SendToAll(change);
         }
 
-        static KeepClearChange KeepClear(ConnectorBlock connector) =>
-            new KeepClearChange { Connector = connector.Block.EntityId, On = connector.Setup.KeepsClear ? 1 : 0 };
+        static SwitchChange Switch(ConnectorBlock connector, SetupSwitch which) =>
+            new SwitchChange { Connector = connector.Block.EntityId, Switch = which, On = connector.Setup.Get(which) ? 1 : 0 };
 
         // Every player, the sender included, so a relay built before the sender's own change reached the server is followed by
         // the server's result and never leaves the sender out of step; not the server itself, which holds it. A setup is no
