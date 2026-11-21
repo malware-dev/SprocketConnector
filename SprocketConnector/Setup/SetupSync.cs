@@ -99,9 +99,10 @@ namespace SprocketConnector.Setup
         {
             var change = Switch(connector, which);
             if (_isServer)
+            {
                 SetupChanged?.Invoke(connector);
-            if (_isServer)
                 SendToAll(change);
+            }
             else
                 _channel.SendToServer(change, true);
         }
@@ -226,10 +227,6 @@ namespace SprocketConnector.Setup
             }
         }
 
-        static bool MayChange(ConnectorBlock connector, ulong player)
-        {
-            var identity = MyAPIGateway.Players.TryGetIdentityId(player);
-            return identity != 0 && connector.Block.HasPlayerAccess(identity);
-        }
+        static bool MayChange(ConnectorBlock connector, ulong player) => Access.MayUse(connector.Block, player);
     }
 }

@@ -1,0 +1,109 @@
+using System.Text;
+using Mal.MdkModMixin.Network;
+using Sandbox.ModAPI;
+
+namespace SprocketConnector.Moving
+{
+    /// <summary>The connector's Push and Pull actions, and the message a player's toolbar sends for them.</summary>
+    /// <remarks>
+    ///     A press on the server (a button panel, timer block, event controller, programmable block or a host's toolbar) starts
+    ///     its move there and then, with no player to check: the game applied its own rules as the block's toolbar was set up. A
+    ///     press on a player's own toolbar, which the game runs only on that player's machine, is sent to the server, which
+    ///     moves only for a sender with access to the connector.
+    /// </remarks>
+    public class MoveActions
+    {
+        // The ids of the actions; fixed once released, as toolbars, timers and scripts name them.
+        const string PushId = "SprocketConnector_Push";
+        const string PullId = "SprocketConnector_Pull";
+
+        // Static because the game keeps a block type's actions for the whole run, world after world.
+        static bool _actionsAdded;
+
+        readonly NetworkChannel _channel;
+        readonly MoveJobs _jobs;
+        readonly bool _isServer;
+
+        /// <summary>Initializes the actions' message handling on <paramref name="channel" />, which must carry the types <see cref="Carry" /> adds, starting moves with <paramref name="jobs" />.</summary>
+        public MoveActions(NetworkChannel channel, MoveJobs jobs)
+        {
+            _channel = channel;
+            _jobs = jobs;
+            _isServer = NetworkChannel.Network.IsServer;
+            if (_isServer)
+                _channel.ListenFor<MoveRequest>(Requested);
+        }
+
+        /// <summary>Adds the message types the actions send to <paramref name="builder" />.</summary>
+        public static NetworkChannel.Builder Carry(NetworkChannel.Builder builder) =>
+            builder.UsingModel<MoveRequest>(MoveRequest.SizeOf, MoveRequest.Read, MoveRequest.Write);
+
+        /// <summary>Stops listening.</summary>
+        public void Close()
+        {
+            if (_isServer)
+                _channel.StopListeningFor<MoveRequest>(Requested);
+        }
+
+        /// <summary>Adds the Push and Pull actions to connectors, once a game run; they reach the running session through <paramref name="current" />.</summary>
+        public static void AddActions(System.Func<MoveActions> current)
+        {
+            if (_actionsAdded)
+                return;
+            _actionsAdded = true;
+            AddAction(PushId, MoveDirection.Push, "SprocketConnector.Action.Push", @"Textures\GUI\Icons\Actions\Increase.dds", current);
+            AddAction(PullId, MoveDirection.Pull, "SprocketConnector.Action.Pull", @"Textures\GUI\Icons\Actions\Decrease.dds", current);
+        }
+
+        static void AddAction(string id, MoveDirection direction, string name, string icon, System.Func<MoveActions> current)
+        {
+            var action = MyAPIGateway.TerminalControls.CreateAction<IMyShipConnector>(id);
+            action.Name = new StringBuilder(Texts.Get(name));
+            action.Icon = icon;
+            action.ValidForGroups = true;
+            action.Enabled = block => ConnectorBlock.Of(block) != null;
+            action.Writer = (block, text) => { };
+            action.Action = block => current()?.Press(ConnectorBlock.Of(block), direction);
+            MyAPIGateway.TerminalControls.AddAction<IMyShipConnector>(action);
+        }
+
+        void Press(ConnectorBlock connector, MoveDirection direction)
+        {
+            if (connector == null)
+                return;
+            if (_isServer)
+                Start(connector, direction);
+            else
+                _channel.SendToServer(new MoveRequest { Connector = connector.Block.EntityId, Direction = direction }, true);
+        }
+
+        void Requested(ushort channelId, MoveRequest request, ulong sender, bool fromServer)
+        {
+            var connector = ConnectorBlock.Of(MyAPIGateway.Entities.GetEntityById(request.Connector) as IMyTerminalBlock);
+            if (connector == null || !Access.MayUse(connector.Block, sender))
+                return;
+            Start(connector, request.Direction);
+        }
+
+        // Pull on a connector is a push from the one it is locked to: one routine, either way round.
+        void Start(ConnectorBlock connector, MoveDirection direction)
+        {
+            var other = Docked(connector);
+            if (other == null)
+                return;
+            if (direction == MoveDirection.Push)
+                _jobs.Start(connector, other);
+            else
+                _jobs.Start(other, connector);
+        }
+
+        /// <summary>Returns the mod's part of the connector <paramref name="connector" /> is locked to, both setups read; null where it is not locked.</summary>
+        public static ConnectorBlock Docked(ConnectorBlock connector)
+        {
+            if (connector.Block.Status != Sandbox.ModAPI.Ingame.MyShipConnectorStatus.Connected)
+                return null;
+            var other = ConnectorBlock.Of(connector.Block.OtherConnector);
+            return other != null && connector.ReadStorage() && other.ReadStorage() ? other : null;
+        }
+    }
+}

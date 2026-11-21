@@ -61,9 +61,13 @@ touches the license line, the terminal ids and channel name (fixed once released
   and a weapon is told by its definition being a MyWeaponItemDefinition.
   `Symbols.MarkOf(ItemKind)` holds the mapping. They show in the game only after a full restart.
 - `SprocketConnector.Shots` draws the setup screen to pictures through Lumel.Sim, for judging looks without the game.
+- `SprocketConnector.Tests` (xunit, `dotnet test`) tests the rules that need no running game: the saved setup and how
+  much moves. It compiles the mod's own files over the game's assemblies, and fills the game's object builder type table
+  first, as item ids are read back by type name.
 - **Keep clear** (Mal, 2026-11-20): a checkbox in the connector's terminal, saved with the setup. Whatever ends up in
   the connector's own inventory is pushed to a nearby inventory on the same construct, on the inventory's change event,
-  on the server. Never into a connector, so connectors never pass items back and forth.
+  on the server. Never into a connector, so connectors never pass items back and forth, and not while the connector
+  has Collect all on, which pulls items in from the conveyors (overnight choice, for Mal to confirm).
   The setting exists; the moving is built with stage 3.
 - Inventories are tried in tiers (Mal, 2026-11-20, from his earlier logistics mod): cargo containers first, then every
   other inventory of the construct's conveyor system, nearest first within a tier. An inventory's own constraints
@@ -123,6 +127,38 @@ Stage 3's base. In our own words; the sources are Keen's and are never quoted he
 - **Keep clear's trigger.** An inventory's base type (`MyInventoryBase`, whitelisted for mods) raises events as items
   arrive (`ContentsAdded`, `ContentsChanged`), and a connector collecting items or picking them up raises them on the
   server. No polling.
+
+## What the game does, for stage 3 (learned from the game's sources, 2026-11-21)
+
+In our own words; the sources are Keen's and are never quoted here.
+
+- **Where an action runs.** A player's own toolbar (character or cockpit) runs a mod's action only on that player's
+  machine, never on a dedicated server; a listen host is both. A button panel, timer block, event controller or
+  programmable block runs it only on the server. Activating a toolbar slot sends nothing over the network, so the
+  client path needs the mod's own message, and one press never runs on both machines.
+- **Lock and unlock.** `IMyShipConnector.IsConnectedChanged` fires on both connectors, on the server and on clients, as
+  the lock flag flips; on lock it fires before the game links the grids and flags its conveyor rebuild, and before the
+  second connector's back-reference is set. `OtherConnector` is also set while only Connectable, so check
+  `Status == Connected`.
+- **Trade mode** is read with the terminal property `GetValueBool("Trading")` (no API member). Throw out and Collect
+  all are `IMyShipConnector.ThrowOut` and `CollectAll`.
+- **Collect all** pulls items from the conveyor network into the connector (about 5% of its volume a tick, up to 90%),
+  and does not pick up floating objects: with Keep clear on too, the two would pass items back and forth. So Keep
+  clear does nothing while Collect all is on (decided overnight, for Mal to confirm).
+- **Constructs.** `GridLinkTypeEnum.Mechanical` groups grids joined by rotors, hinges, pistons and wheel suspensions,
+  never connectors. `MyAPIGateway.GridGroups.GetGridGroup(Mechanical, grid)` gives a group with `OnGridAdded`,
+  `OnGridRemoved` and `OnReleased`; groups are pooled, so handlers come off on release.
+- **Inventory events** live on `VRage.Game.Entity.MyInventoryBase` (open to mods; an `IMyInventory` casts to it):
+  `ContentsAdded`/`ContentsRemoved` (item, amount), `ContentsChanged` (inventory). Its `GetItems()` is the live list,
+  read-only, the cheap way to find a stack's index for a transfer.
+- **Sorters.** `IMyConveyorSorter.GetFilterList` (entries with `ItemId`, `AllSubTypes`; order not stable), `Mode`,
+  `DrainAll`. No change event.
+- **Counting** one type in an inventory: `IMyInventory.GetItemAmount`, one pass, no allocation. A transfer's amount
+  null means the whole stack, cut to what fits; fractions of ores and ingots move to six decimals, counted items in
+  whole units.
+- **Cost.** Many transfers a tick send no packet each: an inventory is marked dirty and replicated once, and grid mass
+  is updated once a tick. The real costs are each transfer's full conveyor search and the events every change raises.
+  So whole stacks, or what fits, rather than many small moves.
 
 ## Reachability cache (agreed 2026-11-21)
 

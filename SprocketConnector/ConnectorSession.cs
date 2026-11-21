@@ -8,6 +8,7 @@ using Lumel.Windows;
 using Mal.MdkModMixin.Network;
 using Sandbox.ModAPI;
 using Sandbox.ModAPI.Interfaces.Terminal;
+using SprocketConnector.Moving;
 using SprocketConnector.Setup;
 using SprocketConnector.SetupScreen;
 using VRage.Game.Components;
@@ -27,7 +28,7 @@ namespace SprocketConnector
         // The id of the terminal button that opens the setup screen; fixed once released, as stage 3 makes toolbar actions of these ids.
         const string SetupButtonId = "SprocketConnector_Setup";
 
-        // The ids of the terminal checkboxes; fixed once released, as players' scripts and toolbars name them.
+        // The ids of the terminal checkboxes; fixed once released, as players' scripts name them.
         const string KeepClearId = "SprocketConnector_KeepClear";
         const string AutomaticId = "SprocketConnector_Automatic";
 
@@ -50,13 +51,21 @@ namespace SprocketConnector
         /// <summary>Keeps the connectors' setups the same on every machine.</summary>
         public SetupSync Sync { get; private set; }
 
+        /// <summary>The moves under way; on the server only, null elsewhere.</summary>
+        public MoveJobs Jobs { get; private set; }
+
+        MoveActions _actions;
+
         /// <inheritdoc />
         public override void LoadData()
         {
             Instance = this;
-            _channel = SetupHolds.Carry(SetupSync.Carry(NetworkChannel.Create(GetType()))).Build();
+            _channel = MoveActions.Carry(SetupHolds.Carry(SetupSync.Carry(NetworkChannel.Create(GetType())))).Build();
             _holds = new SetupHolds(_channel, id => _open.Contains(id));
             Sync = new SetupSync(_channel, _holds);
+            if (NetworkChannel.Network.IsServer)
+                Jobs = new MoveJobs();
+            _actions = new MoveActions(_channel, Jobs);
             // The game redraws a terminal control only when told: a setting from the server tells it.
             Sync.SwitchesShown += () =>
             {
@@ -103,6 +112,7 @@ namespace SprocketConnector
 
             AddSwitch(KeepClearId, SetupSwitch.KeepClear, "SprocketConnector.Terminal.KeepClear", "SprocketConnector.Terminal.KeepClearTip");
             AddSwitch(AutomaticId, SetupSwitch.Automatic, "SprocketConnector.Terminal.Automatic", "SprocketConnector.Terminal.AutomaticTip");
+            MoveActions.AddActions(() => Instance?._actions);
         }
 
         static void AddSwitch(string id, SetupSwitch which, string title, string tip)
@@ -111,10 +121,14 @@ namespace SprocketConnector
             _switchControls.Add(control);
             control.Title = Texts.Id(title);
             control.Tooltip = Texts.Id(tip);
-            // No setup to show, as on a projection: a new connector's value, which is automatic and not keeping clear.
-            control.Getter = block => ReadyOf(block)?.Setup.Get(which) ?? which == SetupSwitch.Automatic;
-            // A setup saved by a newer version is kept word for word: this version can neither show nor change its switches.
-            control.Visible = block => !(ReadyOf(block)?.Setup.IsUnreadable ?? false);
+            control.Getter = block => ReadyOf(block)?.Setup.Get(which) ?? false;
+            // Hidden where there is no setup to show, as on a projection, which never reads its storage, and where the setup
+            // was saved by a newer version, kept word for word: this version can neither show nor change its switches.
+            control.Visible = block =>
+            {
+                var connector = ReadyOf(block);
+                return connector != null && !connector.Setup.IsUnreadable;
+            };
             control.Setter = (block, on) => Instance?.SetSwitch(ReadyOf(block), which, on);
             MyAPIGateway.TerminalControls.AddControl<IMyShipConnector>(control);
         }
@@ -143,6 +157,7 @@ namespace SprocketConnector
             _unloading = true;
             _workspace?.Dispose();
             _workspace = null;
+            _actions?.Close();
             Sync?.Close();
             _holds?.Close();
             _channel?.Dispose();

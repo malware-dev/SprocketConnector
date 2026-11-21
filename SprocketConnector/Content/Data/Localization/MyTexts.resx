@@ -45,6 +45,14 @@
     <value>Exchanges items by this connector's lists as it locks to another, if that one is automatic too. Off, items move only by the Push and Pull actions.</value>
     <comment>Tooltip of the Automatic checkbox.</comment>
   </data>
+  <data name="SprocketConnector.Action.Push" xml:space="preserve">
+    <value>Push items</value>
+    <comment>Toolbar action on a connector: moves what this connector offers and the docked one requests to the docked construct.</comment>
+  </data>
+  <data name="SprocketConnector.Action.Pull" xml:space="preserve">
+    <value>Pull items</value>
+    <comment>Toolbar action on a connector: moves what the docked connector offers and this one requests from the docked construct.</comment>
+  </data>
   <data name="SprocketConnector.Setup.Title" xml:space="preserve">
     <value>Connector setup - {name}</value>
     <comment>Title of the transfer setup window. {name} is the connector&apos;s name.</comment>
