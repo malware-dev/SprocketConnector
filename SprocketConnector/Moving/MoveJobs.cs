@@ -106,8 +106,10 @@ namespace SprocketConnector.Moving
             if (connector.Block.Status != Sandbox.ModAPI.Ingame.MyShipConnectorStatus.Connected)
                 Undocked(connector);
             _locking[connector] = LockTicks;
-            // Locked, Throw out no longer empties it: a lock ends any rest of the connector's Keep clear job.
-            if (connector.Block.Status == Sandbox.ModAPI.Ingame.MyShipConnectorStatus.Connected && connector.Setup.KeepsClear)
+            // Locked, Throw out no longer empties it: a lock ends any rest of the connector's Keep clear job, keeping its refusals,
+            // as the conveyors did not change. Not for links the game makes again as the world loads, nor an empty connector.
+            if (_ticks >= LoadTicks && connector.Block.Status == Sandbox.ModAPI.Ingame.MyShipConnectorStatus.Connected && connector.Setup.KeepsClear
+                && (connector.Block.GetInventory(0)?.ItemCount ?? 0) > 0)
                 KeepClear(connector, endsRest: true);
             // Links the game makes again as a world loads are no new docking, and start no exchange.
             if (_ticks < LoadTicks && connector.Block.Status == Sandbox.ModAPI.Ingame.MyShipConnectorStatus.Connected)
@@ -177,7 +179,7 @@ namespace SprocketConnector.Moving
                     _jobs.Add(job);
                 job.Wake(isChanged);
                 if (endsRest)
-                    job.EndRest();
+                    job.EndRest(false);
                 return;
             }
 

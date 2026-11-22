@@ -135,25 +135,16 @@ namespace SprocketConnector.Moving
             double count;
             if (_counts.TryGetValue(what, out count))
                 return count;
-            // Counted all at once, and not among them: none held.
-            if (_hasCountedAll)
-                return 0;
-            // The same stacks added in the same order as CountAll adds them, so a plan and a step get the same number.
-            count = 0;
-            foreach (var inventory in _takeFrom)
+            // Counted all at once, and not among them: none held. Otherwise every type is counted in one pass, the one way of
+            // counting, so a plan and a step get the same number.
+            if (!_hasCountedAll)
             {
-                if (IsGone(inventory))
-                    continue;
-                for (var i = 0; i < inventory.ItemCount; i++)
-                {
-                    var item = inventory.GetItemAt(i);
-                    if (item.HasValue && (MyDefinitionId)item.Value.Type == what)
-                        count += (double)item.Value.Amount;
-                }
+                CountAll();
+                if (_counts.TryGetValue(what, out count))
+                    return count;
             }
 
-            _counts[what] = count;
-            return count;
+            return 0;
         }
 
         /// <summary>The types the construct held at the last <see cref="CountAll" />.</summary>

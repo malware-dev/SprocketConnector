@@ -46,15 +46,16 @@ namespace SprocketConnector.Moving
                 return;
             HasFailed = false;
             _isReady = false;
-            EndRest();
+            EndRest(true);
         }
 
-        /// <summary>Ends a rest now, forgetting the refusals it was waiting out, as what held it back has changed.</summary>
-        public void EndRest()
+        /// <summary>Ends a rest now; where <paramref name="forgetsRefusals" />, also the refusals it was waiting out.</summary>
+        /// <remarks>A job that is done stays out of the round: the runner puts it back.</remarks>
+        public void EndRest(bool forgetsRefusals)
         {
-            IsDone = false;
             _sleepsUntil = TimeSpan.Zero;
-            _cache.ForgetRefusals();
+            if (forgetsRefusals)
+                _cache.ForgetRefusals();
         }
 
         /// <summary>Has the job do nothing before <paramref name="until" />, whatever wakes it.</summary>
@@ -89,10 +90,7 @@ namespace SprocketConnector.Moving
                 return false;
             // Waking from a rest: what was refused is tried again, as a refusal kept a minute would outlast the rest.
             if (_sleepsUntil != TimeSpan.Zero)
-            {
-                _sleepsUntil = TimeSpan.Zero;
-                _cache.ForgetRefusals();
-            }
+                EndRest(true);
 
             var connector = Side.Connector;
             var inventory = connector.Block.GetInventory(0);
