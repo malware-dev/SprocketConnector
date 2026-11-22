@@ -124,7 +124,7 @@ namespace SprocketConnector.Moving
 
         // A press runs in a toolbar, timer or network handler, where a throw would take the game down: it is logged instead.
         static void Log(System.Exception failure) =>
-            VRage.Utils.MyLog.Default.WriteLineAndConsole("SprocketConnector: a press could not start a move: " + failure);
+            VRage.Utils.MyLog.Default.WriteLineAndConsole("SprocketConnector: a Push or Pull, pressed or requested, could not start a move: " + failure);
 
         /// <summary>Returns the mod's part of the connector <paramref name="connector" /> is locked to, both setups read; null where it is not locked.</summary>
         public static ConnectorBlock Docked(ConnectorBlock connector)

@@ -7,8 +7,9 @@ namespace SprocketConnector.Moving
 {
     /// <summary>Moves whatever is in a connector set to keep clear on into its own construct, a transfer at a time.</summary>
     /// <remarks>
-    ///     By the tiers, never into a connector, and never while the connector has Collect all on, which pulls items in from
-    ///     the conveyors itself, Throw out on while unlocked, or trading on.
+    ///     By the tiers, never into a connector. It stands back while the connector has Collect all on, which pulls items in
+    ///     from the conveyors itself, so the two would pass them back and forth; Throw out on while unlocked, which empties it
+    ///     itself (a locked connector throws nothing); or trading on, as goods put there to sell stay.
     /// </remarks>
     public class KeepClearJob : IJob
     {
@@ -36,7 +37,7 @@ namespace SprocketConnector.Moving
         /// <summary>Returns true if a step failed, until the connector's setup changes.</summary>
         public bool HasFailed { get; private set; }
 
-        /// <summary>Has the job go on, as items landed in the connector; its inventories are listed again first where <paramref name="isChanged" />, as after a setup change.</summary>
+        /// <summary>Has the job go on, as items landed in the connector; where <paramref name="isChanged" />, as after a setup change, its inventories are listed again and its refusals and rest dropped.</summary>
         public void Wake(bool isChanged)
         {
             IsDone = false;
@@ -45,7 +46,15 @@ namespace SprocketConnector.Moving
                 return;
             HasFailed = false;
             _isReady = false;
+            EndRest();
+        }
+
+        /// <summary>Ends a rest now, forgetting the refusals it was waiting out, as what held it back has changed.</summary>
+        public void EndRest()
+        {
+            IsDone = false;
             _sleepsUntil = TimeSpan.Zero;
+            _cache.ForgetRefusals();
         }
 
         /// <summary>Has the job do nothing before <paramref name="until" />, whatever wakes it.</summary>

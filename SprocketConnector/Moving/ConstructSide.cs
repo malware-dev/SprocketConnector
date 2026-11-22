@@ -138,12 +138,20 @@ namespace SprocketConnector.Moving
             // Counted all at once, and not among them: none held.
             if (_hasCountedAll)
                 return 0;
+            // The same stacks added in the same order as CountAll adds them, so a plan and a step get the same number.
             count = 0;
             foreach (var inventory in _takeFrom)
             {
-                if (!IsGone(inventory))
-                    count += (double)inventory.GetItemAmount(what);
+                if (IsGone(inventory))
+                    continue;
+                for (var i = 0; i < inventory.ItemCount; i++)
+                {
+                    var item = inventory.GetItemAt(i);
+                    if (item.HasValue && (MyDefinitionId)item.Value.Type == what)
+                        count += (double)item.Value.Amount;
+                }
             }
+
             _counts[what] = count;
             return count;
         }

@@ -106,6 +106,9 @@ namespace SprocketConnector.Moving
             if (connector.Block.Status != Sandbox.ModAPI.Ingame.MyShipConnectorStatus.Connected)
                 Undocked(connector);
             _locking[connector] = LockTicks;
+            // Locked, Throw out no longer empties it: a lock ends any rest of the connector's Keep clear job.
+            if (connector.Block.Status == Sandbox.ModAPI.Ingame.MyShipConnectorStatus.Connected && connector.Setup.KeepsClear)
+                KeepClear(connector, endsRest: true);
             // Links the game makes again as a world loads are no new docking, and start no exchange.
             if (_ticks < LoadTicks && connector.Block.Status == Sandbox.ModAPI.Ingame.MyShipConnectorStatus.Connected)
                 _restored.Add(connector);
@@ -160,19 +163,21 @@ namespace SprocketConnector.Moving
                 keepClear.Release();
         }
 
-        /// <summary>Moves whatever is in <paramref name="connector" />, set to keep clear, on into its construct; its inventories are listed again where <paramref name="isChanged" />.</summary>
-        public void KeepClear(ConnectorBlock connector, bool isChanged = false)
+        /// <summary>Moves whatever is in <paramref name="connector" />, set to keep clear, on into its construct; its inventories are listed again where <paramref name="isChanged" />, and any rest ends where <paramref name="endsRest" />.</summary>
+        public void KeepClear(ConnectorBlock connector, bool isChanged = false, bool endsRest = false)
         {
             KeepClearJob job;
             var id = connector.Block.EntityId;
             if (_keepClear.TryGetValue(id, out job))
             {
-                // A job that failed starts again only on a setup change, not on every item landing.
+                // A job that failed starts again only on a setup change, not on every item landing or lock.
                 if (job.HasFailed && !isChanged)
                     return;
                 if (job.IsDone)
                     _jobs.Add(job);
                 job.Wake(isChanged);
+                if (endsRest)
+                    job.EndRest();
                 return;
             }
 
