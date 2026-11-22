@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <!--
+        A plugin that runs Sprocket Connector's game tests in a real world (Mal.SeScenario.GameTests). Loaded only by
+        Run-GameTests.ps1 and never shipped with the mod.
+    -->
+    <PropertyGroup>
+        <TargetFramework>net48</TargetFramework>
+        <LangVersion>latest</LangVersion>
+        <Platforms>x64</Platforms>
+        <PlatformTarget>x64</PlatformTarget>
+        <Nullable>disable</Nullable>
+        <RootNamespace>SprocketConnector.GameTests</RootNamespace>
+        <SpaceEngineersBinCopyLocal>false</SpaceEngineersBinCopyLocal>
+    </PropertyGroup>
+
+    <!-- The game's assemblies, found through the mdk.local.ini beside this file: the dedicated server's DedicatedServer64,
+         the same game code the client runs, so the plugin loads in either (as LINK's does). -->
+    <ItemGroup>
+        <PackageReference Include="Mal.Mdk2.References" Version="2.2.9">
+            <PrivateAssets>all</PrivateAssets>
+            <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+        </PackageReference>
+    </ItemGroup>
+
+    <!-- The runtime binder for C#'s dynamic, which tests reach the mod's own types through. -->
+    <ItemGroup>
+        <Reference Include="Microsoft.CSharp" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="..\..\..\Tools\SeScenario\Mal.SeScenario.GameTests\Mal.SeScenario.GameTests.csproj" />
+    </ItemGroup>
+
+</Project>

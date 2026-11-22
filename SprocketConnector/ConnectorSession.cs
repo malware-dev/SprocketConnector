@@ -18,14 +18,14 @@ using VRage.Utils;
 namespace SprocketConnector
 {
     /// <summary>The mod's one session: it carries the connectors' setups between machines, adds the connector's terminal controls, and shows the setup screen.</summary>
-    [MySessionComponentDescriptor(MyUpdateOrder.NoUpdate)]
+    [MySessionComponentDescriptor(MyUpdateOrder.AfterSimulation)]
     public class ConnectorSession : MySessionComponentBase
     {
         /// <summary>The id of the connector's read-only property holding the docked construct's name.</summary>
         /// <remarks>Read by Sprocket's <c>docked ship</c> and by players' scripts: it never changes once released.</remarks>
         public const string DockedConstructProperty = "DockedConstruct";
 
-        // The id of the terminal button that opens the setup screen; fixed once released, as stage 3 makes toolbar actions of these ids.
+        // The id of the terminal button that opens the setup screen; fixed once released, as players' scripts may name it.
         const string SetupButtonId = "SprocketConnector_Setup";
 
         // The ids of the terminal checkboxes; fixed once released, as players' scripts name them.
@@ -66,6 +66,8 @@ namespace SprocketConnector
             if (NetworkChannel.Network.IsServer)
                 Jobs = new MoveJobs();
             _actions = new MoveActions(_channel, Jobs);
+            if (Jobs != null)
+                Sync.SetupChanged += Jobs.SetupChanged;
             // The game redraws a terminal control only when told: a setting from the server tells it.
             Sync.SwitchesShown += () =>
             {
@@ -83,6 +85,7 @@ namespace SprocketConnector
             if (_workspace != null && MyAPIGateway.Session?.Config != null)
             {
                 Texts.Load(TextsFolder, MyAPIGateway.Session.Config.Language);
+                MoveActions.ShowNames();
                 MyAPIGateway.Gui.GuiControlRemoved += OnScreenClosed;
             }
         }
@@ -121,7 +124,7 @@ namespace SprocketConnector
             _switchControls.Add(control);
             control.Title = Texts.Id(title);
             control.Tooltip = Texts.Id(tip);
-            control.Getter = block => ReadyOf(block)?.Setup.Get(which) ?? false;
+            control.Getter = block => ReadyOf(block)?.Setup.Get(which) ?? which == SetupSwitch.Automatic;
             // Hidden where there is no setup to show, as on a projection, which never reads its storage, and where the setup
             // was saved by a newer version, kept word for word: this version can neither show nor change its switches.
             control.Visible = block =>
@@ -142,6 +145,12 @@ namespace SprocketConnector
         }
 
         /// <inheritdoc />
+        public override void UpdateAfterSimulation()
+        {
+            Jobs?.Update();
+        }
+
+        /// <inheritdoc />
         public override void Draw()
         {
             // The game calls Draw on every session component each frame, whatever its update order; the screen draws while open.
@@ -158,6 +167,7 @@ namespace SprocketConnector
             _workspace?.Dispose();
             _workspace = null;
             _actions?.Close();
+            Jobs?.Close();
             Sync?.Close();
             _holds?.Close();
             _channel?.Dispose();
@@ -174,12 +184,17 @@ namespace SprocketConnector
             if (language == null || language == Texts.Language)
                 return;
             Texts.Load(TextsFolder, language.Value);
+            MoveActions.ShowNames();
             // Item names come from the game in the player's language: the catalog is made again on the next open.
             _catalog = null;
         }
 
         /// <summary>Lets go of any hold on the setup screen of <paramref name="connector" />, closing on the server.</summary>
-        public void ConnectorClosed(ConnectorBlock connector) => _holds?.Drop(connector.Block.EntityId);
+        public void ConnectorClosed(ConnectorBlock connector)
+        {
+            _holds?.Drop(connector.Block.EntityId);
+            Jobs?.Closed(connector);
+        }
 
         void SetSwitch(ConnectorBlock connector, SetupSwitch which, bool on)
         {

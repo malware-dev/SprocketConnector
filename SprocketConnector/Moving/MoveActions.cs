@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Text;
 using Mal.MdkModMixin.Network;
 using Sandbox.ModAPI;
@@ -19,6 +20,9 @@ namespace SprocketConnector.Moving
 
         // Static because the game keeps a block type's actions for the whole run, world after world.
         static bool _actionsAdded;
+
+        // The actions' names by text key: the game holds each as text, filled again as the language changes.
+        static readonly Dictionary<string, StringBuilder> _names = new Dictionary<string, StringBuilder>();
 
         readonly NetworkChannel _channel;
         readonly MoveJobs _jobs;
@@ -55,10 +59,17 @@ namespace SprocketConnector.Moving
             AddAction(PullId, MoveDirection.Pull, "SprocketConnector.Action.Pull", @"Textures\GUI\Icons\Actions\Decrease.dds", current);
         }
 
+        /// <summary>Fills the actions' names again from the texts, after the language changes.</summary>
+        public static void ShowNames()
+        {
+            foreach (var name in _names)
+                name.Value.Clear().Append(Texts.Get(name.Key));
+        }
+
         static void AddAction(string id, MoveDirection direction, string name, string icon, System.Func<MoveActions> current)
         {
             var action = MyAPIGateway.TerminalControls.CreateAction<IMyShipConnector>(id);
-            action.Name = new StringBuilder(Texts.Get(name));
+            action.Name = _names[name] = new StringBuilder(Texts.Get(name));
             action.Icon = icon;
             action.ValidForGroups = true;
             action.Enabled = block => ConnectorBlock.Of(block) != null;

@@ -121,9 +121,17 @@ namespace SprocketConnector.Tests
         {
             var a = Setup("offer except\nrequest except\n");
             var b = Setup("offer except\nrequest except\n");
-            Assert.True(TransferRules.MovesBothWays(a, b, Steel, ItemKind.Component, 100, 100));
+            Assert.True(TransferRules.MovesBothWays(a, b, Steel, ItemKind.Component));
             var oneWay = Setup("offer except\n");
-            Assert.False(TransferRules.MovesBothWays(a, oneWay, Steel, ItemKind.Component, 100, 100));
+            Assert.False(TransferRules.MovesBothWays(a, oneWay, Steel, ItemKind.Component));
+            // Stock levels on both sides still contradict: whichever side counts short would draw the steel back.
+            var stocking = Setup("offer Stock 0 MyObjectBuilder_Component/SteelPlate\nrequest Stock 2000 MyObjectBuilder_Component/SteelPlate\n");
+            var stocked = Setup("offer Stock 100 MyObjectBuilder_Component/SteelPlate\nrequest Stock 500 MyObjectBuilder_Component/SteelPlate\n");
+            Assert.True(TransferRules.MovesBothWays(stocking, stocked, Steel, ItemKind.Component));
+            // A side that gives only above the stock it wants below settles there: nothing goes back and forth.
+            var settling = Setup("offer Stock 1000 MyObjectBuilder_Component/SteelPlate\nrequest Stock 1000 MyObjectBuilder_Component/SteelPlate\n");
+            Assert.False(TransferRules.MovesBothWays(settling, a, Steel, ItemKind.Component));
+            Assert.Equal(500, TransferRules.Amount(settling, a, Steel, ItemKind.Component, 1500, 0));
         }
 
         [Fact]

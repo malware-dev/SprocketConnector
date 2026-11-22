@@ -64,11 +64,21 @@ touches the license line, the terminal ids and channel name (fixed once released
 - `SprocketConnector.Tests` (xunit, `dotnet test`) tests the rules that need no running game: the saved setup and how
   much moves. It compiles the mod's own files over the game's assemblies, and fills the game's object builder type table
   first, as item ids are read back by type name.
+- `SprocketConnector.GameTests` runs in the real game client (the game-tests skill), against the world
+  `SprocketConnector.TestWorld` writes from `Template - Empty` into `E:\Data\sprocketconnector-gametest-worlds`. It
+  places a station and a ship (connector, cargo, battery each) and checks the automatic exchange, Pull by action, Keep
+  clear and that no setup moves nothing; all pass (2026-11-22). The mod has no Workshop item, so the world names it by
+  a placeholder, `-WorkshopId 1`, which the runner points at the build. Run with `Run-GameTests.ps1 -Mode Client -Mod
+  SprocketConnector\SprocketConnector.csproj -Tests SprocketConnector.GameTests\SprocketConnector.GameTests.csproj
+  -World "E:\Data\sprocketconnector-gametest-worlds\Scenario - Sprocket Connector - Game Test" -WorkshopId 1 -AppData
+  E:\Data\sprocketconnector-client-test`, only while Mal is away from the computer, and tell sprocket-main first.
 - **Keep clear** (Mal, 2026-11-20): a checkbox in the connector's terminal, saved with the setup. Whatever ends up in
   the connector's own inventory is pushed to a nearby inventory on the same construct, on the inventory's change event,
   on the server. Never into a connector, so connectors never pass items back and forth, and not while the connector
   has Collect all on, which pulls items in from the conveyors (overnight choice, for Mal to confirm).
-  The setting exists; the moving is built with stage 3.
+  Nor while the connector trades: goods put there to sell stay. Built in stage 3; it wakes on the inventory's change
+  event, and where items cannot go now, or Collect all or trading is on, rests 10 seconds and looks again, as turning
+  those off and room being made raise nothing.
 - Inventories are tried in tiers (Mal, 2026-11-20, from his earlier logistics mod): cargo containers first, then every
   other inventory of the construct's conveyor system, nearest first within a tier. An inventory's own constraints
   decide what it takes, so a reactor takes only fuel. The same tiers place what a push or pull delivers into the
@@ -126,7 +136,8 @@ Stage 3's base. In our own words; the sources are Keen's and are never quoted he
   until a larger one goes out.
 - **Keep clear's trigger.** An inventory's base type (`MyInventoryBase`, whitelisted for mods) raises events as items
   arrive (`ContentsAdded`, `ContentsChanged`), and a connector collecting items or picking them up raises them on the
-  server. No polling.
+  server. It wakes on that event; it looks again on a 10-second rest only while something that raises no event holds
+  it back.
 
 ## What the game does, for stage 3 (learned from the game's sources, 2026-11-21)
 
@@ -149,7 +160,7 @@ In our own words; the sources are Keen's and are never quoted here.
   never connectors. `MyAPIGateway.GridGroups.GetGridGroup(Mechanical, grid)` gives a group with `OnGridAdded`,
   `OnGridRemoved` and `OnReleased`; groups are pooled, so handlers come off on release.
 - **Inventory events** live on `VRage.Game.Entity.MyInventoryBase` (open to mods; an `IMyInventory` casts to it):
-  `ContentsAdded`/`ContentsRemoved` (item, amount), `ContentsChanged` (inventory). Its `GetItems()` is the live list,
+  `ContentsAdded`/`ContentsRemoved` (item, amount), `ContentsChanged` (inventory). Items a mod adds raise no `ContentsAdded` (game test, 2026-11-22): Keep clear wakes on `ContentsChanged`. Its `GetItems()` is the live list,
   read-only, the cheap way to find a stack's index for a transfer.
 - **Sorters.** `IMyConveyorSorter.GetFilterList` (entries with `ItemId`, `AllSubTypes`; order not stable), `Mode`,
   `DrainAll`. No change event.
@@ -167,17 +178,20 @@ Moving uses the game's conveyor check (Mal: "Of course it must"), cached and upd
 - What the game gives mods: no signal when a conveyor network changes, and only a per-pair check that searches the
   whole network on every call (its one-pass query is not open to mods). Reachability differs per item (sorter
   filters, the large-tube rule for items over 0.25 m) and per direction (one-way lines).
-- Each construct caches its inventories in tiers (cargo first, then the rest, nearest first). Each locked connector
-  pair caches, per item type and direction, which inventories across it were found reachable and which refused,
-  filled in as a job first asks, and is dropped on undocking.
-- Events mark a cache dirty, a construct's and every pair's it takes part in; it is rebuilt when next used, so a
-  burst of welding costs one rebuild. They are: blocks added or removed, grids split or merged, connectors locking
-  or unlocking, rotors, pistons and hinges attaching or detaching, ownership changes, blocks damaged or repaired,
-  any block turned on or off, and faction changes (the session's faction event).
-- Three changes raise nothing a mod sees: a sorter's filter, a connector's trading setting, and a grid's power.
-  Each job compares the constructs' sorter filters and connectors' trading settings with what the cache was built
-  from as it starts, once per job, and marks it dirty on any difference; a change during a job is seen by the next. Power has no sign at all: refusals expire after a minute,
-  so an inventory that becomes reachable that way may be skipped for up to a minute.
+- Each job lists its construct's inventories in tiers (cargo first, then the rest, nearest the connector first) as it
+  plans: a walk over the blocks, no search. Each locked connector pair caches which moves across it the game refused,
+  per inventory pair and item type, and is dropped on undocking. Only refusals are kept (as built, 2026-11-21): the
+  tiers already say what to try first, so a success teaches nothing.
+- Events forget a pair's refusals, at most once a second: blocks added or removed, block ownership, grids split or merged
+  (on every grid of both constructs, watched again on next use), subgrids joining or leaving, and faction changes (the
+  session's faction event). Damage is left to the refusals' expiry, as welding raises it every tick. No move starts
+  between connectors of one construct.
+  Locking and unlocking start and drop the pair.
+- Changes that raise nothing a mod sees: a sorter's filter, mode and switch, a connector's trading setting and switch,
+  and a grid's power. Other blocks being off does not change conveyor paths. Each job compares the constructs'
+  sorters and connectors with what the refusals were learned under as it plans, and forgets them on any difference;
+  a change during a job is seen by the next plan. Power has no sign at all: refusals expire after a minute, so an
+  inventory that becomes reachable that way may be skipped for up to a minute.
 - Every item transfer runs the game's check (gases are set on the tank, outside it, and get their own check in
   stage 5), so a stale cache never moves what it should not: it decides only what is worth trying and in what order.
 
@@ -187,7 +201,9 @@ Moving uses the game's conveyor check (Mal: "Of course it must"), cached and upd
   as two connectors lock, both ways (A's offers against B's requests, and B's against A's). It tops up stock levels
   on docking, not for as long as the ship stays. A terminal checkbox, Automatic, on by default and saved with the
   setup, turns it off for a connector; an exchange runs by itself only if both connectors have it on (Mal,
-  2026-11-21), so either owner can make every exchange a manual one.
+  2026-11-21), so either owner can make every exchange a manual one. Locks in the first five seconds after a world starts
+  are taken as links the game makes again on loading, and start no exchange; a ship pasted already docked later counts
+  as docking (accepted overnight, 2026-11-22). One exchange a docking, however late the second connector's event comes.
 - "Push" and "Pull" are terminal actions on the connector (toolbars, button panels, timer blocks, later Sprocket),
   whatever Automatic says: by hand where it is off, and to exchange again while docked. No terminal buttons for them
   (Mal, 2026-11-21).
@@ -213,24 +229,32 @@ Moving uses the game's conveyor check (Mal: "Of course it must"), cached and upd
   kind, the item's own entry wins. A connector with no setup offers and requests nothing, so pushing to a ship
   without the mod moves nothing.
 - **Both ways.** An item type that both directions' lists would move moves in neither, for an exchange and a press
-  alike: the two sides' lists contradict each other, and moving it would only send it back and forth.
+  alike: the two sides' lists contradict each other, and moving it would only send it back and forth. Judged from the
+  lists alone (each would send it to the other at some stock), never from what is held, so no later count lets it
+  go back.
 - **Where.** Items are taken from and put into inventories by the tiers (cargo first, then every other inventory,
   nearest first), with no exceptions for what is taken (Mal, 2026-11-21: "No such limitations. If they don't want
   those gone, they must not set that up."): a reactor's uranium or a turret's ammo goes if the lists say so. Nothing
-  is ever put into a connector. Every move is the game's transfer, never adding items, so each inventory's own rules
-  decide what it takes.
+  is ever put into a connector, or into a production block's output inventory, which the game fills only from the
+  block's own work (as built overnight, for Mal to confirm). Every move is the game's transfer, never adding items,
+  so each inventory's own rules decide what it takes.
 - **Jobs.** A direction of an exchange, or a press, is a job on the server, keyed by the connector pair and the
-  direction: Push on A and Pull on B are the same job, an automatic exchange is two jobs, and a press for a job
-  already waiting or running is that job and adds nothing. A job first waits until the game reports the two sides
-  connected (it joins their conveyor networks only at a later rebuild), checking once a second for the first 10
-  seconds and every 10 seconds after, with no limit; the wait ends only on undocking, so a trading pair costs one
-  check every 10 seconds. A job's plan is only the item types that may move: before each transfer that type's amount
-  is worked out again from live counts of both constructs, so jobs running at once (a station serving two ships)
-  never overshoot a hold back or a stock level. A few transfers a tick run across all jobs, each a full conveyor
-  search, starting at about 10 calls a tick and tuned in the game; each goes straight from a source inventory to a
-  destination inventory and is checked by the amounts before and after. A job ends when no type has anything left
-  to move, or on undocking. A setup change, or Automatic going off for an automatic job, makes a waiting or running
-  job plan again from the setups as they now are, and ends it if nothing is left to move.
+  direction: Push on A and Pull on B are the same job, and an automatic exchange is two jobs. A press for a job
+  already waiting or running joins it: the job becomes a pressed one and plans again. No job starts where one side
+  offers nothing or the other requests nothing (no setup costs nothing), where either connector trades, or between
+  connectors of one construct. A job first waits until the game reports the two sides connected (it joins their
+  conveyor networks only at a later rebuild), checking once a second for the first 10 seconds and every 10 seconds
+  after, until undocking. A job's plan is only the item types that may move: before each transfer that type's amount
+  is worked out again from live counts of both constructs, and every job's counts are forgotten after each transfer,
+  so jobs running at once (a station serving two ships) never overshoot a hold back or a stock level. A few
+  transfers a tick run across all jobs, each a full conveyor search, starting at 10 calls a tick and tuned in the
+  game; each goes straight from a source inventory to a destination inventory and is checked by the amounts before
+  and after. A type no inventory can take now (full, or refused) is passed over; once none can go, an automatic job
+  rests 10 seconds once and then ends, as it tops up on docking only (the rest lets a refusal just after the
+  conveyors join pass), and a pressed one rests 10 seconds and tries again while docked; a rest holds against grid
+  changes, and a press or setup change ends it. A job ends
+  when no type has anything left to move, on undocking, or when either side starts trading. A setup change, or
+  Automatic going off for an automatic job, makes it plan again or end.
 
 ## Sprocket's mod API
 

@@ -4,7 +4,9 @@ using Sandbox.Game.Entities;
 using Sandbox.Game.EntityComponents;
 using Sandbox.ModAPI;
 using SprocketConnector.Setup;
+using VRage;
 using VRage.Game.Components;
+using VRage.Game.Entity;
 using VRage.ModAPI;
 using VRage.ObjectBuilders;
 
@@ -18,6 +20,8 @@ namespace SprocketConnector
         static readonly Guid StorageKey = new Guid("3b0db6b6-83c5-4e8a-bf15-c59fe50052df");
 
         bool _hasReadStorage;
+        bool _isWatched;
+        MyInventoryBase _inventory;
 
         /// <summary>The connector block.</summary>
         public IMyShipConnector Block { get; private set; }
@@ -40,6 +44,29 @@ namespace SprocketConnector
         {
             ConnectorSession.Instance?.AddControls();
             ReadStorage();
+            // The server does the moving: it hears the connector lock and items land in it.
+            if (!MyAPIGateway.Session.IsServer || (Block.CubeGrid as MyCubeGrid)?.Projector != null)
+                return;
+            _isWatched = true;
+            Block.IsConnectedChanged += LockChanged;
+            _inventory = Block.GetInventory(0) as MyInventoryBase;
+            if (_inventory != null)
+                _inventory.ContentsChanged += ItemsChanged;
+            // Items already in it, as the world loads, are moved on too.
+            if (Setup.KeepsClear && _inventory != null && _inventory.GetItemsCount() > 0)
+                ConnectorSession.Instance?.Jobs?.KeepClear(this);
+            // Locked already as the world loads: no exchange, as it was made when it locked.
+        }
+
+        void LockChanged(IMyShipConnector connector) => ConnectorSession.Instance?.Jobs?.LockChanged(this);
+
+        // The game raises no ContentsAdded for items a mod adds (seen in the game test, 2026-11-22), so any change wakes the job,
+        // which finds nothing to do where items only left. Under Collect all the job rests and looks again, so turning it
+        // off, which raises nothing, still clears.
+        void ItemsChanged(MyInventoryBase inventory)
+        {
+            if (Setup.KeepsClear && inventory.GetItemsCount() > 0)
+                ConnectorSession.Instance?.Jobs?.KeepClear(this);
         }
 
         /// <summary>Reads the setup saved in the block's storage, the first time it is called; returns true if the setup has been read.</summary>
@@ -68,6 +95,14 @@ namespace SprocketConnector
         /// <inheritdoc />
         public override void Close()
         {
+            if (_isWatched)
+            {
+                _isWatched = false;
+                Block.IsConnectedChanged -= LockChanged;
+                if (_inventory != null)
+                    _inventory.ContentsChanged -= ItemsChanged;
+            }
+
             ConnectorSession.Instance?.ConnectorClosed(this);
             base.Close();
         }
