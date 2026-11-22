@@ -274,11 +274,14 @@ Moving uses the game's conveyor check (Mal: "Of course it must"), cached and upd
 1. Project skeleton and the docked construct name: the connector's read-only terminal property `DockedConstruct`,
    whose id never changes once released. Written; not yet game tested.
 2. Setup data: offer and request lists, their modes, counts and "ever" entries; saved on the block, synced, edited
-   on a basic setup screen.
+   on a basic setup screen. Built; its game checks below are still to be done by hand.
 3. Item push and pull: the automatic exchange on lock, with its Automatic checkbox, and Push and Pull as terminal
    actions (toolbars, button panels, timer blocks; no terminal buttons), and Keep clear's moving: the mod works on its own, without Sprocket
-   (Mal, 2026-11-20), and Sprocket is one more way to call them.
-4. "Ever" entries counting down and deleting themselves.
+   (Mal, 2026-11-20), and Sprocket is one more way to call them. Built 2026-11-21 to 22; its automated game tests pass
+   (SprocketConnector.GameTests), and the stage 3 checks listed below are still to be done.
+4. "Ever" entries counting down and deleting themselves. Not yet agreed: a total the server lowers while a player has
+   the setup screen open would be put back up as the screen's lists arrive. Proposed only, for Mal to decide: totals
+   left unedited on the screen keep the server's lower value.
 5. Gases.
 6. Sprocket integration: push and pull as Sprocket actions, and whatever the mod API lacks, asked of `sprocket-main`.
    Sprocket is not a concern until the connector mod works on its own (Mal, 2026-11-20). `sprocket-main` holds the
