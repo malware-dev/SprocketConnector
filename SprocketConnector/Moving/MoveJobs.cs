@@ -83,12 +83,12 @@ namespace SprocketConnector.Moving
                         old.Press();
                     return;
                 }
-                // Left from an earlier lock, not yet visited: this one takes its place.
-                _moves.Remove(key);
-                _jobs.Remove(old);
             }
 
+            // Made first, so a failure leaves any earlier one as it was; one left from an earlier lock, not yet visited, is replaced.
             var job = new MoveJob(from, to, isAutomatic, CacheOf(from, to), _kindOf, Now);
+            if (old != null)
+                _jobs.Remove(old);
             _moves[key] = job;
             _jobs.Add(job);
         }

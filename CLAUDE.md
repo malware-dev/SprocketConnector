@@ -76,8 +76,10 @@ touches the license line, the terminal ids and channel name (fixed once released
   the connector's own inventory is pushed to a nearby inventory on the same construct, on the inventory's change event,
   on the server. Never into a connector, so connectors never pass items back and forth, and not while the connector
   has Collect all on, which pulls items in from the conveyors (overnight choice, for Mal to confirm).
-  Nor while the connector trades: goods put there to sell stay. Built in stage 3; it wakes on the inventory's change
-  event, and where items cannot go now, or Collect all or trading is on, rests 10 seconds and looks again, as turning
+  Nor while the connector trades (goods put there to sell stay) or throws out (Throw out wins; overnight choice, for Mal
+  to confirm; the game throws nothing out of a locked connector, so then Keep clear clears it). Built in stage 3; it wakes on the inventory's change
+  event, and where items cannot go now, or Collect all, trading, or Throw out while unlocked is on, rests 10 seconds
+  and looks again, as turning
   those off and room being made raise nothing.
 - Inventories are tried in tiers (Mal, 2026-11-20, from his earlier logistics mod): cargo containers first, then every
   other inventory of the construct's conveyor system, nearest first within a tier. An inventory's own constraints
@@ -162,6 +164,9 @@ In our own words; the sources are Keen's and are never quoted here.
 - **Inventory events** live on `VRage.Game.Entity.MyInventoryBase` (open to mods; an `IMyInventory` casts to it):
   `ContentsAdded`/`ContentsRemoved` (item, amount), `ContentsChanged` (inventory). Items a mod adds raise no `ContentsAdded` (game test, 2026-11-22): Keep clear wakes on `ContentsChanged`. Its `GetItems()` is the live list,
   read-only, the cheap way to find a stack's index for a transfer.
+  Inventory changes, and so these events, run on the main thread on a server: the game's worker threads only find
+  conveyor paths and cut voxels, handing results back to the main thread (its sources, 2026-11-22). Only a mod changing
+  inventories from its own parallel job would raise them elsewhere.
 - **Sorters.** `IMyConveyorSorter.GetFilterList` (entries with `ItemId`, `AllSubTypes`; order not stable), `Mode`,
   `DrainAll`. No change event.
 - **Counting** one type in an inventory: `IMyInventory.GetItemAmount`, one pass, no allocation. A transfer's amount

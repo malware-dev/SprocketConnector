@@ -82,18 +82,32 @@ namespace SprocketConnector.Moving
         {
             if (connector == null)
                 return;
-            if (_isServer)
-                Start(connector, direction);
-            else
-                _channel.SendToServer(new MoveRequest { Connector = connector.Block.EntityId, Direction = direction }, true);
+            try
+            {
+                if (_isServer)
+                    Start(connector, direction);
+                else
+                    _channel.SendToServer(new MoveRequest { Connector = connector.Block.EntityId, Direction = direction }, true);
+            }
+            catch (System.Exception failure)
+            {
+                Log(failure);
+            }
         }
 
         void Requested(ushort channelId, MoveRequest request, ulong sender, bool fromServer)
         {
-            var connector = ConnectorBlock.Of(MyAPIGateway.Entities.GetEntityById(request.Connector) as IMyTerminalBlock);
-            if (connector == null || !Access.MayUse(connector.Block, sender))
-                return;
-            Start(connector, request.Direction);
+            try
+            {
+                var connector = ConnectorBlock.Of(MyAPIGateway.Entities.GetEntityById(request.Connector) as IMyTerminalBlock);
+                if (connector == null || !Access.MayUse(connector.Block, sender))
+                    return;
+                Start(connector, request.Direction);
+            }
+            catch (System.Exception failure)
+            {
+                Log(failure);
+            }
         }
 
         // Pull on a connector is a push from the one it is locked to: one routine, either way round.
@@ -107,6 +121,10 @@ namespace SprocketConnector.Moving
             else
                 _jobs.Start(other, connector);
         }
+
+        // A press runs in a toolbar, timer or network handler, where a throw would take the game down: it is logged instead.
+        static void Log(System.Exception failure) =>
+            VRage.Utils.MyLog.Default.WriteLineAndConsole("SprocketConnector: a press could not start a move: " + failure);
 
         /// <summary>Returns the mod's part of the connector <paramref name="connector" /> is locked to, both setups read; null where it is not locked.</summary>
         public static ConnectorBlock Docked(ConnectorBlock connector)

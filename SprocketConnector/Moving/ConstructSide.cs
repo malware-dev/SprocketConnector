@@ -24,6 +24,8 @@ namespace SprocketConnector.Moving
         readonly List<KeyValuePair<double, IMyInventory>> _cargo = new List<KeyValuePair<double, IMyInventory>>();
         readonly List<KeyValuePair<double, IMyInventory>> _other = new List<KeyValuePair<double, IMyInventory>>();
         readonly Dictionary<MyDefinitionId, double> _counts = new Dictionary<MyDefinitionId, double>();
+        readonly List<MyDefinitionId> _held = new List<MyDefinitionId>();
+        bool _hasCountedAll;
 
         /// <summary>Initializes the side of <paramref name="connector" />; its inventories are listed by <see cref="Refresh" />.</summary>
         public ConstructSide(ConnectorBlock connector)
@@ -57,7 +59,7 @@ namespace SprocketConnector.Moving
             _connectors.Clear();
             _takeFrom.Clear();
             _putInto.Clear();
-            _counts.Clear();
+            ForgetCounts();
             MyAPIGateway.GridGroups.GetGroup(Connector.Block.CubeGrid, GridLinkTypeEnum.Mechanical, _grids);
 
             var origin = Connector.Block.GetPosition();
@@ -126,13 +128,16 @@ namespace SprocketConnector.Moving
             return production == null || production.OutputInventory != inventory;
         }
 
-        /// <summary>Returns how much of <paramref name="what" /> the construct holds, counted once a tick at most.</summary>
+        /// <summary>Returns how much of <paramref name="what" /> the construct holds, counted once until the counts are forgotten.</summary>
         /// <remarks>Over every inventory of the construct, as a stock level is about what the construct holds, reachable or not.</remarks>
         public double Count(MyDefinitionId what)
         {
             double count;
             if (_counts.TryGetValue(what, out count))
                 return count;
+            // Counted all at once, and not among them: none held.
+            if (_hasCountedAll)
+                return 0;
             count = 0;
             foreach (var inventory in _takeFrom)
             {
@@ -143,7 +148,39 @@ namespace SprocketConnector.Moving
             return count;
         }
 
+        /// <summary>The types the construct held at the last <see cref="CountAll" />.</summary>
+        public IReadOnlyList<MyDefinitionId> HeldTypes => _held;
+
+        /// <summary>Counts every type the construct holds in one pass over its inventories, rather than a pass a type, as a plan needs them all.</summary>
+        public void CountAll()
+        {
+            _counts.Clear();
+            foreach (var inventory in _takeFrom)
+            {
+                if (IsGone(inventory))
+                    continue;
+                for (var i = 0; i < inventory.ItemCount; i++)
+                {
+                    var item = inventory.GetItemAt(i);
+                    if (!item.HasValue)
+                        continue;
+                    MyDefinitionId what = item.Value.Type;
+                    double count;
+                    _counts.TryGetValue(what, out count);
+                    _counts[what] = count + (double)item.Value.Amount;
+                }
+            }
+
+            _held.Clear();
+            _held.AddRange(_counts.Keys);
+            _hasCountedAll = true;
+        }
+
         /// <summary>Forgets the counts, so they are made again from the inventories: each tick, and after a move.</summary>
-        public void ForgetCounts() => _counts.Clear();
+        public void ForgetCounts()
+        {
+            _counts.Clear();
+            _hasCountedAll = false;
+        }
     }
 }

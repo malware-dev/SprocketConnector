@@ -8,7 +8,7 @@ namespace SprocketConnector.Moving
     /// <summary>Moves whatever is in a connector set to keep clear on into its own construct, a transfer at a time.</summary>
     /// <remarks>
     ///     By the tiers, never into a connector, and never while the connector has Collect all on, which pulls items in from
-    ///     the conveyors itself: the two would pass items back and forth.
+    ///     the conveyors itself, Throw out on while unlocked, or trading on.
     /// </remarks>
     public class KeepClearJob : IJob
     {
@@ -100,9 +100,10 @@ namespace SprocketConnector.Moving
                 return false;
             }
 
-            // Collect all pulls items in itself, and a trading connector holds goods put there to sell. Turning either off
-            // raises nothing: a rest, then a look again.
-            if (connector.Block.CollectAll || PairCache.IsTrading(connector.Block))
+            // Collect all pulls items in itself, Throw out throws them out while unlocked, and a trading connector holds goods put
+            // there to sell: each wins over Keep clear. Turning one off raises nothing: a rest, then a look again.
+            var throwsOut = connector.Block.ThrowOut && connector.Block.Status != Sandbox.ModAPI.Ingame.MyShipConnectorStatus.Connected;
+            if (connector.Block.CollectAll || throwsOut || PairCache.IsTrading(connector.Block))
             {
                 _sleepsUntil = now + BlockedRest;
                 return false;

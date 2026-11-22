@@ -25,7 +25,6 @@ namespace SprocketConnector.Moving
         readonly PairCache _cache;
         readonly Func<MyDefinitionId, ItemKind> _kindOf;
         readonly List<MyDefinitionId> _plan = new List<MyDefinitionId>();
-        readonly HashSet<MyDefinitionId> _seen = new HashSet<MyDefinitionId>();
         readonly TimeSpan _started;
         TimeSpan _nextCheck;
         bool _isConnected;
@@ -187,28 +186,19 @@ namespace SprocketConnector.Moving
             _blocked = 0;
             _sleepsUntil = TimeSpan.Zero;
             _plan.Clear();
-            _seen.Clear();
             _next = 0;
             From.Refresh();
             To.Refresh();
             _cache.Ready(From, To);
-            foreach (var inventory in From.TakeFrom)
+            // One pass over each construct's inventories counts every type, rather than a pass a type.
+            From.CountAll();
+            To.CountAll();
+            foreach (var what in From.HeldTypes)
             {
-                for (var i = 0; i < inventory.ItemCount; i++)
-                {
-                    var item = inventory.GetItemAt(i);
-                    if (!item.HasValue)
-                        continue;
-                    MyDefinitionId what = item.Value.Type;
-                    if (!_seen.Add(what))
-                        continue;
-                    var kind = _kindOf(what);
-                    var heldFrom = From.Count(what);
-                    var heldTo = To.Count(what);
-                    if (TransferRules.Amount(From.Connector.Setup, To.Connector.Setup, what, kind, heldFrom, heldTo) > 0
-                        && !TransferRules.MovesBothWays(From.Connector.Setup, To.Connector.Setup, what, kind))
-                        _plan.Add(what);
-                }
+                var kind = _kindOf(what);
+                if (TransferRules.Amount(From.Connector.Setup, To.Connector.Setup, what, kind, From.Count(what), To.Count(what)) > 0
+                    && !TransferRules.MovesBothWays(From.Connector.Setup, To.Connector.Setup, what, kind))
+                    _plan.Add(what);
             }
         }
 
