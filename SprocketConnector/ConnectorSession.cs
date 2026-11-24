@@ -11,6 +11,7 @@ using Sandbox.ModAPI.Interfaces.Terminal;
 using SprocketConnector.Moving;
 using SprocketConnector.Setup;
 using SprocketConnector.SetupScreen;
+using VRage.Game;
 using VRage.Game.Components;
 using VRage.ModAPI;
 using VRage.Utils;
@@ -26,11 +27,11 @@ namespace SprocketConnector
         public const string DockedConstructProperty = "DockedConstruct";
 
         // The id of the terminal button that opens the setup screen; fixed once released, as players' scripts may name it.
-        const string SetupButtonId = "SprocketConnector_Setup";
+        const string SetupButtonId = "ConnectorExchange_Setup";
 
         // The ids of the terminal checkboxes; fixed once released, as players' scripts name them.
-        const string KeepClearId = "SprocketConnector_KeepClear";
-        const string AutomaticId = "SprocketConnector_Automatic";
+        const string KeepClearId = "ConnectorExchange_KeepClear";
+        const string AutomaticId = "ConnectorExchange_Automatic";
 
         // Static because the game keeps a block type's terminal controls for the whole run, world after world: they are added
         // once, and reach whichever session is running through Instance.
@@ -55,6 +56,8 @@ namespace SprocketConnector
         public MoveJobs Jobs { get; private set; }
 
         MoveActions _actions;
+        Carrier _carrier;    // on the server, once the world has had a move under way
+        bool _carrierFailed;
 
         /// <inheritdoc />
         public override void LoadData()
@@ -81,6 +84,21 @@ namespace SprocketConnector
         /// <inheritdoc />
         public override void BeforeStart()
         {
+            // The moves under way as the world saved. Not in LoadData, where mod storage is not reliably there yet.
+            if (Jobs != null)
+            {
+                // Guarded: a damaged carrier costs the saved moves only, not the rest of the start.
+                try
+                {
+                    _carrier = Carrier.Find();
+                    Jobs.Restore(_carrier?.Text);
+                }
+                catch (Exception failure)
+                {
+                    MyLog.Default.WriteLineAndConsole("SprocketConnector: the moves under way as the world saved could not be read: " + failure);
+                }
+            }
+
             // Texts first: the terminal controls below and every screen read them. Players' machines only, as a server says nothing.
             if (_workspace != null && MyAPIGateway.Session?.Config != null)
             {
@@ -147,7 +165,63 @@ namespace SprocketConnector
         /// <inheritdoc />
         public override void UpdateAfterSimulation()
         {
-            Jobs?.Update();
+            if (Jobs == null)
+                return;
+            Jobs.Update();
+            // Removed from the world, as by a cleanup tool, it is made again: the game saves a removed one no more.
+            if (_carrier != null && _carrier.IsGone)
+            {
+                _carrier = null;
+                MyLog.Default.WriteLineAndConsole("SprocketConnector: the carrier of the moves under way was removed from the world; a new one is made");
+            }
+
+            // Made with the world's first move, so a world that never moves anything gets none, and never during a save or a join.
+            // A save between that move starting and the next update, a tick at most, does not keep it.
+            if (_carrier == null && !_carrierFailed && Jobs.HasMoves)
+            {
+                // Failed, moving goes on, unsaved: tried once only, not every tick.
+                try
+                {
+                    _carrier = Carrier.Make();
+                }
+                catch (Exception failure)
+                {
+                    _carrierFailed = true;
+                    MyLog.Default.WriteLineAndConsole("SprocketConnector: the moves under way cannot be saved with the world: " + failure);
+                }
+            }
+        }
+
+        /// <summary>Writes the moves under way into the carrier, as the world saves.</summary>
+        /// <remarks>
+        ///     The game asks for this before writing the entities, so it is the last moment the carrier's storage reaches the
+        ///     save. It also asks as a player joins (its sources, 2026-11-24): the text is written then too, which costs one
+        ///     line a move and sends nothing, but the carrier is never made here, mid-join, only in an update.
+        /// </remarks>
+        public override MyObjectBuilder_SessionComponent GetObjectBuilder()
+        {
+            // One removed since the last update is saved no more: the next update makes another, which the next save keeps.
+            if (_carrier != null && !_carrier.IsGone)
+            {
+                // Guarded: a failure here would fail the player's save.
+                try
+                {
+                    _carrier.Write(Jobs.Saved());
+                }
+                catch (Exception failure)
+                {
+                    MyLog.Default.WriteLineAndConsole("SprocketConnector: the moves under way could not be saved: " + failure);
+                }
+            }
+
+            return base.GetObjectBuilder();
+        }
+
+        /// <summary>Notes that the world has saved, which the game calls after <see cref="GetObjectBuilder" /> on a save only, not as a player joins.</summary>
+        public override void SaveData()
+        {
+            if (_carrier != null && !_carrier.IsGone)
+                Jobs?.WorldSaved();
         }
 
         /// <inheritdoc />

@@ -24,6 +24,9 @@ namespace SprocketConnector.Moving
         // How many ticks after the world starts lock events are taken as links the game makes again, not new docking.
         const int LoadTicks = 300;
 
+        // How many ticks after the load window the moves saved with the world wait for their connectors to be linked again.
+        const int ResumeTicks = 1800;
+
         readonly Dictionary<Pair, MoveJob> _moves = new Dictionary<Pair, MoveJob>();
         readonly Dictionary<Pair, PairCache> _caches = new Dictionary<Pair, PairCache>();
         readonly HashSet<Pair> _exchanged = new HashSet<Pair>();    // pairs that exchanged on this lock, until they unlock
@@ -34,7 +37,11 @@ namespace SprocketConnector.Moving
         readonly List<IJob> _jobs = new List<IJob>();
         readonly List<Pair> _ended = new List<Pair>();
         readonly List<ConnectorBlock> _locked = new List<ConnectorBlock>();
+        readonly List<SavedMove> _resumed = new List<SavedMove>();    // moves under way as the world saved, taken up once it has loaded
         readonly Func<MyDefinitionId, ItemKind> _kindOf;
+        string _unreadable;    // saved moves this version could not read, kept for the version that wrote them
+        bool _wroteOwn;    // whether the last writing of the moves held this version's
+        readonly HashSet<long> _unlockedSinceLoad = new HashSet<long>();    // while saved moves wait to be taken up
         int _turn;
         int _ticks;
         bool _watchesFactions;
@@ -65,13 +72,14 @@ namespace SprocketConnector.Moving
         ///     A move already waiting or under way between the two, that way round, is that move. Nothing starts where the lists
         ///     cannot meet, as with no setup, or where either connector trades, whose conveyors the game never joins.
         /// </remarks>
-        public void Start(ConnectorBlock from, ConnectorBlock to, bool isAutomatic = false)
+        /// <returns>Whether a move is under way between the two now.</returns>
+        public bool Start(ConnectorBlock from, ConnectorBlock to, bool isAutomatic = false)
         {
             if (from.Setup.Offers.IsEmpty || to.Setup.Requests.IsEmpty || PairCache.IsTrading(from.Block) || PairCache.IsTrading(to.Block))
-                return;
+                return false;
             // Locked within one construct, as a piston head docking to its own base: there is no other side to move to.
             if (MyAPIGateway.GridGroups.HasConnection(from.Block.CubeGrid, to.Block.CubeGrid, GridLinkTypeEnum.Mechanical))
-                return;
+                return false;
             var key = new Pair(from.Block.EntityId, to.Block.EntityId);
             MoveJob old;
             if (_moves.TryGetValue(key, out old))
@@ -81,7 +89,8 @@ namespace SprocketConnector.Moving
                     // A press joins the move under way, which is then the player's: Automatic going off no longer ends it.
                     if (!isAutomatic)
                         old.Press();
-                    return;
+                    Resumed(key);
+                    return true;
                 }
             }
 
@@ -91,6 +100,18 @@ namespace SprocketConnector.Moving
                 _jobs.Remove(old);
             _moves[key] = job;
             _jobs.Add(job);
+            Resumed(key);
+            return true;
+        }
+
+        // A move started or joined between two connectors is the saved one between them, if any: it is not taken up again.
+        void Resumed(Pair key)
+        {
+            for (var i = _resumed.Count - 1; i >= 0; i--)
+            {
+                if (new Pair(_resumed[i].From, _resumed[i].To).Equals(key))
+                    _resumed.RemoveAt(i);
+            }
         }
 
         /// <summary>Notes that <paramref name="connector" /> has locked or unlocked; on lock, the pair exchanges by itself if both are automatic.</summary>
@@ -126,6 +147,9 @@ namespace SprocketConnector.Moving
             }
 
             var id = connector.Block.EntityId;
+            // Only after the load window: as the world loads, the game may report a connector unlocked before linking it again.
+            if (_resumed.Count > 0 && _ticks >= LoadTicks)
+                _unlockedSinceLoad.Add(id);
             _ended.Clear();
             foreach (var pair in _caches)
             {
@@ -218,8 +242,13 @@ namespace SprocketConnector.Moving
                 MyAPIGateway.Session.Factions.FactionStateChanged += FactionsChanged;
             }
 
-            if (_ticks < LoadTicks)
+            if (_ticks < LoadTicks + ResumeTicks)
+            {
                 _ticks++;
+                // Once a second through the resume window, as the game links docked pairs again over the first ticks.
+                if (_ticks >= LoadTicks && _resumed.Count > 0 && (_ticks - LoadTicks) % 60 == 0)
+                    Resume(_ticks + 60 > LoadTicks + ResumeTicks);
+            }
             StartExchanges();
             if (_jobs.Count == 0)
                 return;
@@ -261,6 +290,117 @@ namespace SprocketConnector.Moving
 
                 _turn++;
             }
+        }
+
+        /// <summary>The moves under way, as text to save with the world; empty if there are none.</summary>
+        /// <remarks>
+        ///     The saved moves not taken up yet are kept in it, so a save as the world loads loses none. Saved text this version
+        ///     could not read, as from a newer one, is kept as it was while no move of this version's is under way.
+        /// </remarks>
+        public string Saved()
+        {
+            var moves = new List<SavedMove>();
+            foreach (var move in _moves.Values)
+            {
+                if (!move.IsDone)
+                    moves.Add(new SavedMove(move.From.Connector.Block.EntityId, move.To.Connector.Block.EntityId, move.IsAutomatic));
+            }
+
+            // One taken up already is among the moves under way, and is not saved twice.
+            // Nor one whose docking is over, unlocked since the world loaded.
+            foreach (var saved in _resumed)
+            {
+                MoveJob live;
+                if ((!_moves.TryGetValue(new Pair(saved.From, saved.To), out live) || live.IsDone)
+                    && !_unlockedSinceLoad.Contains(saved.From) && !_unlockedSinceLoad.Contains(saved.To))
+                    moves.Add(saved);
+            }
+
+            _wroteOwn = moves.Count > 0;
+            return moves.Count == 0 ? _unreadable ?? "" : SavedMoves.Write(moves);
+        }
+
+        /// <summary>Notes that the world has saved: saved over by this version's moves, text it could not read is gone, and never comes back.</summary>
+        /// <remarks>Only on a save: the moves are also written as a player joins, which saves nothing.</remarks>
+        public void WorldSaved()
+        {
+            // The save's own writing, which the game asks for just before.
+            if (_wroteOwn)
+                _unreadable = null;
+        }
+
+        /// <summary>Whether there are moves under way, saved ones still to take up, or saved text this version could not read: what the world's save must keep.</summary>
+        public bool HasMoves => _moves.Count > 0 || _resumed.Count > 0 || _unreadable != null;
+
+        /// <summary>Notes the moves under way as the world saved, from <paramref name="text" />, to take up once the world has loaded.</summary>
+        public void Restore(string text)
+        {
+            var trouble = SavedMoves.Read(text, _resumed);
+            if (trouble.Length == 0)
+                return;
+            _unreadable = text;
+            MyLog.Default.WriteLineAndConsole("SprocketConnector: " + trouble + "; the moves under way as the world saved are not taken up");
+        }
+
+        // Takes up the moves under way as the world saved, once its locks are made again: each whose connectors are locked to
+        // each other plans afresh from what the constructs hold now, and waits for their conveyors to join as on docking. One
+        // whose connectors are not linked yet is tried again on later calls, until the resume window ends.
+        void Resume(bool isLast)
+        {
+            for (var i = _resumed.Count - 1; i >= 0; i--)
+            {
+                var saved = _resumed[i];
+                // Guarded as a step is: a connector that throws drops its move, not the rest.
+                try
+                {
+                    // Unlocked since the world loaded, its saved move belongs to a docking that is over, whatever locks after.
+                    if (_unlockedSinceLoad.Contains(saved.From) || _unlockedSinceLoad.Contains(saved.To))
+                    {
+                        _resumed.RemoveAt(i);
+                        Dropped(saved, "a connector unlocked since the world loaded");
+                        continue;
+                    }
+
+                    // Not found yet, or not linked to each other yet, as the game may do either late on a large world: tried again.
+                    var from = ConnectorOf(saved.From);
+                    var to = ConnectorOf(saved.To);
+                    var isLinked = from != null && to != null && Docked(from) == to && to.Block.OtherConnector == from.Block;
+                    if (!isLinked && !isLast)
+                        continue;
+                    _resumed.RemoveAt(i);
+                    if (!isLinked)
+                        Dropped(saved, from == null || to == null ? "a connector is gone" : "its connectors are no longer locked to each other");
+                    else if (from.Setup.IsUnreadable || to.Setup.IsUnreadable)
+                        Dropped(saved, "a setup was saved by a newer version");
+                    // An automatic move goes on only while both connectors are still automatic, as one under way would.
+                    else if (saved.IsAutomatic && !(from.Setup.IsAutomatic && to.Setup.IsAutomatic))
+                        Dropped(saved, "a connector is no longer automatic");
+                    else if (!Start(from, to, saved.IsAutomatic))
+                        Dropped(saved, "its lists no longer meet, a connector trades, or the two are one construct now");
+                }
+                catch (Exception failure)
+                {
+                    // By value: it may have been taken off already, before the throw.
+                    _resumed.Remove(saved);
+                    MyLog.Default.WriteLineAndConsole("SprocketConnector: a saved move could not be taken up: " + failure);
+                }
+            }
+
+            if (_resumed.Count == 0)
+                _unlockedSinceLoad.Clear();
+        }
+
+        static void Dropped(SavedMove saved, string why) =>
+            MyLog.Default.WriteLineAndConsole($"SprocketConnector: the move from connector {saved.From} to {saved.To}, under way as the world saved, is not taken up: {why}");
+
+        // The connector with this entity id, its setup read; null if there is none.
+        static ConnectorBlock ConnectorOf(long id)
+        {
+            VRage.ModAPI.IMyEntity entity;
+            if (!MyAPIGateway.Entities.TryGetEntityById(id, out entity))
+                return null;
+            var connector = ConnectorBlock.Of(entity as Sandbox.ModAPI.IMyTerminalBlock);
+            return connector != null && !connector.Block.MarkedForClose && connector.ReadStorage() ? connector : null;
         }
 
         // A step that throws ends its job, logged, rather than taking the server down with it every tick.

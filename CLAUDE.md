@@ -1,13 +1,27 @@
-# Sprocket Connector
+# Malware's Connector Exchange
 
 A Space Engineers mod, the second integration mod for Sprocket Automation (`..\Sprocket`) after Hover Repulsors: it
 plugs into Sprocket through Sprocket's mod API, and Sprocket depends on it, so it is always installed beside Sprocket.
 
-Name not settled (2026-11-20). Mal named it Sprocket Connector because Sprocket will list it as a dependency, so
-players meet it in their mod list beside Sprocket. But Sprocket is an advanced mod many never use, and they would come
-to this one for its connector features alone, by search, so a name that stands on its own matters too. Also proposed: Malware's Connector Exchange, Sprocket Connector
-Exchange. Nothing renamed yet. Settling it
-touches the license line, the terminal ids and channel name (fixed once released), and on Mal's word the repo name.
+**Named Malware's Connector Exchange** (Mal, 2026-11-24), chosen over Sprocket Connector and Sprocket Connector
+Exchange: many players never use Sprocket and would come to this mod for its connector features alone, by search, so
+the name stands on its own. It is still a proper Sprocket companion and marked as such. The name is the Workshop title,
+the license line, and the terminal and action ids (`ConnectorExchange_*`), fixed once released. The code keeps its
+working name, `SprocketConnector` (namespace, projects, folders, text keys, and so the network channel), as does the
+repository (Mal: "I don't mind the repo being called SprocketConnector"). `DockedConstruct` keeps its id, agreed with
+Sprocket.
+
+**Thumbnail** (Mal, 2026-11-24): Sprocket's Companion layout (sprocket-main's
+`..\Sprocket\art\thumbnail\build_companion_thumb.py`), titled "Malware's" over "Connector Exchange", with the Sprocket
+Automation Companion stamp. The picture is a real game shot, for the item icons: the setup screen zoomed in, centred,
+with the docked connectors' green lights just above it as an easter egg. `Assets/Screenshots/setup-docked.png` (4K) is
+taken by `-Only thumbnail` in the client (`ThumbnailGameTest`), cut at the crop `0.24979 0.09213 0.75021 0.45787`:
+`python <Sprocket>\art\thumbnail\build_companion_thumb.py --over "Malware’s" Assets\Screenshots\setup-docked.png
+"Connector Exchange" SprocketConnector\thumb.png 0.24979 0.09213 0.75021 0.45787` (`--over`, with the curly
+apostrophe, is sprocket-main's; until merged it is only in Sprocket's `expression-drag` worktree). The csproj packs
+`thumb.png` with the mod. The
+test world loads Maltek Symbols and Space Engineers Font Styles, without which the window's marks draw as letters.
+Lumel windows ignore the game's UI background opacity setting.
 
 ## What it is for (settled with the maintainer, 2026-11-10)
 
@@ -260,6 +274,22 @@ Moving uses the game's conveyor check (Mal: "Of course it must"), cached and upd
   changes, and a press or setup change ends it. A job ends
   when no type has anything left to move, on undocking, or when either side starts trading. A setup change, or
   Automatic going off for an automatic job, makes it plan again or end.
+- **Saved with the world** (Mal, 2026-11-24, as Sprocket saves its runs): the jobs under way as the world saves are
+  written to the mod's carrier (`Moving/Carrier.cs`), an entity of its own with no model that the game sends to no
+  client and keeps in its backups; a world variable would reach every player who joins, and a block's storage travels
+  with its blueprints. Only each job's two connectors, its direction and automatic or pressed are kept
+  (`Moving/SavedMoves.cs`, text with a format line), never amounts, which are always counted afresh, nor a job's
+  rest: a resumed job plans, and rests, as a new one. Written in the session's `GetObjectBuilder`, which the game calls
+  as it saves and also as a player joins (its sources); the carrier is made in an update, with the world's first job,
+  never there, so a world that never moved anything has none. Read in `BeforeStart`, and taken up once a second from
+  the end of the five-second load window for 30 seconds, as the game links docked pairs again: each only where both
+  connectors are locked to each other with readable setups, and an automatic one only while both are still automatic;
+  it then waits for the conveyors to join as on docking. Saved text this version cannot read, as a newer one's, is kept
+  as it was until a job of this version's is saved over it. A save in the tick a world's very first job starts, before
+  the next update makes the carrier, does not keep that job. Open, older than this: a pair the game links again only
+  after the five-second window counts as docking, and exchanges. Persisted, never to change: `Carrier.Key` (claimed in
+  `Content/Data/EntityComponents.sbc` beside the setup's key), the variable `sprocketconnector.carrier`, and the
+  format's words.
 
 ## Sprocket's mod API
 
@@ -296,6 +326,8 @@ message size; and a second world loaded in the same game run getting the termina
 
 To check in the game before stage 3 counts as done: that a toolbar press runs only on the presser's machine, so the
 message is needed, and one press never runs both there and on the server; how long the conveyor rebuild after a lock
-takes; and that a player with access only to A cannot drain an enemy B.
+takes; that a player with access only to A cannot drain an enemy B; and that a world saved with a move under way, as
+a pressed one resting on a full hold, takes it up again on loading, on a dedicated server too, and sends no player the
+carrier.
 
 Licensed MAL-SEMods 1.0. Repository: `malware-dev/SprocketConnector`, private.

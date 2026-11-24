@@ -1,6 +1,6 @@
 Malforge Attribution License for Space Engineers Mods v1.0 (BRUTAL variant)
 
-Sprocket Connector is Copyright (c) 2026 Malware
+Malware's Connector Exchange is Copyright (c) 2026 Malware
 (https://github.com/malware-dev).
 
 Permission is hereby granted, free of charge, to any person obtaining a copy of

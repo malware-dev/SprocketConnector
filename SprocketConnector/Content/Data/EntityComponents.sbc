@@ -1,6 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Definitions xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
   <EntityComponents>
+    <!--
+    Claims the keys the mod keeps text under: a connector's setup, in its block's storage, and the moves under way as the
+    world saved, on the mod's carrier. The game drops an unclaimed key at save, so these must match ConnectorBlock.StorageKey
+    and Carrier.Key, and never change.
+    -->
     <EntityComponent xsi:type="MyObjectBuilder_ModStorageComponentDefinition">
       <Id>
         <TypeId>ModStorageComponent</TypeId>
@@ -8,6 +13,7 @@
       </Id>
       <RegisteredStorageGuids>
         <guid>3B0DB6B6-83C5-4E8A-BF15-C59FE50052DF</guid>
+        <guid>4D58337E-A1E1-4E2E-8B23-E26F27FB3CCF</guid>
       </RegisteredStorageGuids>
     </EntityComponent>
   </EntityComponents>

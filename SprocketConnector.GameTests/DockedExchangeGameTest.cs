@@ -99,7 +99,7 @@ namespace SprocketConnector.GameTests
                 Add(stationCargo, Iron, 40);
                 SetUp(stationConnector, "offer None 0 MyObjectBuilder_Ingot/Iron\n");
                 SetUp(shipConnector, "request None 0 kind:Ingot\n");
-                shipConnector.GetActionWithName("SprocketConnector_Pull")?.Apply(shipConnector);
+                shipConnector.GetActionWithName("ConnectorExchange_Pull")?.Apply(shipConnector);
                 for (var waited = 0; waited < 20 && Amount(shipCargo, Iron) < 40; waited++)
                     yield return GameTestTime.PerSecond;
                 _report.Check("pull by action", Amount(shipCargo, Iron) == 40 && Amount(stationCargo, Iron) == 0,
@@ -151,7 +151,7 @@ namespace SprocketConnector.GameTests
 
         // A grid of a connector at its origin, facing forward, with a small cargo container behind it and a charged battery
         // above that, owned by the player.
-        static IMyCubeGrid Place(string name, Vector3D position, Vector3 forward, bool isStatic)
+        internal static IMyCubeGrid Place(string name, Vector3D position, Vector3 forward, bool isStatic)
         {
             var owner = MyAPIGateway.Session.Player?.IdentityId ?? 0;
             var grid = new MyObjectBuilder_CubeGrid
@@ -173,20 +173,20 @@ namespace SprocketConnector.GameTests
             return (IMyCubeGrid)MyAPIGateway.Entities.CreateFromObjectBuilderAndAdd(grid);
         }
 
-        static T Find<T>(IMyCubeGrid grid) where T : class
+        internal static T Find<T>(IMyCubeGrid grid) where T : class
         {
             var blocks = new List<IMySlimBlock>();
             grid.GetBlocks(blocks, slim => slim.FatBlock is T);
             return blocks.Count > 0 ? blocks[0].FatBlock as T : null;
         }
 
-        static void Add(IMyEntity block, IngameItemType type, int amount)
+        internal static void Add(IMyEntity block, IngameItemType type, int amount)
         {
             var content = (MyObjectBuilder_PhysicalObject)MyObjectBuilderSerializer.CreateNewObject((MyDefinitionId)type);
             block.GetInventory().AddItems(amount, content);
         }
 
-        static double Amount(IMyEntity block, IngameItemType type) => (double)block.GetInventory().GetItemAmount(type);
+        internal static double Amount(IMyEntity block, IngameItemType type) => (double)block.GetInventory().GetItemAmount(type);
 
         // The mod's part of the connector block.
         dynamic Connector(IMyShipConnector block) => _connectorType.GetMethod("Of", BindingFlags.Public | BindingFlags.Static).Invoke(null, new object[] { block });

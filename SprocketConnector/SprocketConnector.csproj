@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Project Sdk="Microsoft.NET.Sdk">
   <!--
-      Sprocket Connector, a Space Engineers mod.
+      Malware's Connector Exchange, a Space Engineers mod and Sprocket Automation companion.
       C# 6 with no nullable or implicit usings: the game compiles the loose files itself, under its whitelist, with a
       compiler assumed to stop at C# 6.
   -->

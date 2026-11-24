@@ -25,7 +25,9 @@ public static class Program
 
         var world = World.Load(paths[0]);
         world.Name = Name;
-        world.UseMods(Mod.Workshop(PlaceholderWorkshopId, "Sprocket Connector"));
+        // The mod requires Maltek Symbols for its marks and, through Lumel, Space Engineers Font Styles.
+        world.UseMods(Mod.Workshop(PlaceholderWorkshopId, "Malware's Connector Exchange"), Mod.Workshop(3807241468, "Maltek Symbols"),
+            Mod.Workshop(3814731076, "Space Engineers Font Styles"));
         world.Set("GameMode", "Creative");
         // Nothing spawns but what the tests place.
         world.StopSpawning();

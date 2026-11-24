@@ -15,8 +15,8 @@ namespace SprocketConnector.Moving
     public class MoveActions
     {
         // The ids of the actions; fixed once released, as toolbars, timers and scripts name them.
-        const string PushId = "SprocketConnector_Push";
-        const string PullId = "SprocketConnector_Pull";
+        const string PushId = "ConnectorExchange_Push";
+        const string PullId = "ConnectorExchange_Pull";
 
         // Static because the game keeps a block type's actions for the whole run, world after world.
         static bool _actionsAdded;
