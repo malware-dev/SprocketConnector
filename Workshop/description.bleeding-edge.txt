@@ -1,0 +1,60 @@
+[h1]Malware's Connector Exchange (Bleeding Edge)[/h1]
+
+Heads-up: this is the [b]Bleeding Edge[/b] version. New features and bug fixes show up here first, before they're done. So yeah, it [i]will[/i] break now and then.
+
+Docking a ship to restock is a chore. Open the inventory, find the right container, drag the ice over, drag the uranium over, fill up the steel plates, empty the ore... every single time you come home. And if a friend docks, they get to do the same dance, with your stuff.
+
+[h2]Let the connectors do it[/h2]
+Give a connector a list of what it [b]offers[/b] and a list of what it [b]requests[/b]. When two connectors lock, they compare notes: whatever one offers and the other requests moves across, both ways, by itself.
+
+Your mining ship offers all its ore, and requests hydrogen for its thrusters and oxygen to breathe. Your station requests all ore, and offers hydrogen and oxygen. Dock, and the ore goes into the station while the ship's tanks fill up. That's it.
+
+[list]
+[*][b]Hold back[/b] - on an offer, how much to keep. Offer steel plates, holding back 500, and the station never gives away its last 500.
+[*][b]Stock[/b] - on a request, how much you want to have. Request 1000 steel plates, and a ship holding 900 gets 100. A ship holding 1000 gets nothing.
+[*][b]All[/b] - no limit, take it all.
+[*][b]Total[/b] - only this many, ever. It counts down as things move, and goes away when it's used up.
+[*][b]Whole kinds[/b] - "all ingots", "all ores" and so on, so you don't have to list every single one. Modded items included.
+[*][b]Only these, or all except these[/b] - a list can name what it moves, or what it [i]doesn't.[/i]
+[/list]
+
+Items come out of and go into your cargo containers first, then everything else hooked up to the conveyors. Nothing ever goes into the connectors themselves.
+
+[h2]Nothing moves without both sides agreeing[/h2]
+One side offers, the other requests. A connector with no setup gives nothing and takes nothing, exactly as if this mod wasn't there. So you can't drain someone's ship just because they docked with you, and they can't drain yours. The game's own conveyor rules still apply on top of that, ownership and all. And a connector set to trade moves nothing at all.
+
+[h2]Getting started[/h2]
+Find a connector in the terminal and press [b]Transfer setup[/b]. There's a tab for offers and one for requests; [b]Add...[/b] opens a searchable list of every item and gas in the game. Not sure what a limit means? Rest the pointer on it.
+
+The connector also gets two checkboxes:
+[list]
+[*][b]Automatic[/b] - exchange by itself on docking. On by default. Switch it off on either side, and nothing moves until someone asks for it.
+[*][b]Keep clear[/b] - whatever ends up in the connector's own inventory gets moved on into the ship or station, so the connector never clogs up.
+[/list]
+
+Want to exchange again while docked, or do it all by hand? [b]Push items[/b] and [b]Pull items[/b] are connector actions, so they go on a toolbar, a button panel, a timer block, whatever you like.
+
+[h2]Not done yet[/h2]
+[b]Gases[/b] already show up in the setup, but don't move anything yet. They're next.
+
+[h2]Sprocket Automation[/h2]
+This works perfectly fine on its own. It's also a companion to [b]Sprocket Automation[/b]: https://steamcommunity.com/sharedfiles/filedetails/?id=3841033860
+
+[h2]Requirements[/h2]
+[list]
+[*][b]Maltek Symbols[/b]: https://steamcommunity.com/sharedfiles/filedetails/?id=3807241468
+[*][b]Space Engineers Font Styles[/b]: https://steamcommunity.com/sharedfiles/filedetails/?id=3814731076
+[/list]
+Both get pulled in automatically when you subscribe.
+
+[h2]License[/h2]
+Released under the Malforge Attribution License for Space Engineers Mods v1.0 (BRUTAL variant), which is included in the mod's files. The short version, in plain words: https://github.com/malforge/licenses/blob/main/MAL-SEMods-1.0-summary.md
+
+Use it, change it, re-upload it, as long as you credit this mod and link back to it.
+
+Want to change something? The source is on GitHub: https://github.com/malware-dev/SprocketConnector
+
+Before you publish your own copy though, please consider contributing there instead. Several copies of the same mod just leave people confused about which one has which bug, and every author involved, original or copy, ends up getting reports about bugs that aren't theirs.
+
+[url=https://github.com/malware-dev/SprocketConnector/issues][img]https://raw.githubusercontent.com/malware-dev/SprocketConnector/main/Workshop/bug-report-card.png[/img][/url]
+Report a bug: https://github.com/malware-dev/SprocketConnector/issues

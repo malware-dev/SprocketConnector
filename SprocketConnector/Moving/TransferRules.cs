@@ -1,19 +1,41 @@
 using System;
 using SprocketConnector.Setup;
+using VRage;
 using VRage.Game;
 
 namespace SprocketConnector.Moving
 {
     /// <summary>How much of an item one connector's lists let move to another's, from what each construct holds.</summary>
     /// <remarks>
-    ///     Items only: gases are set on their tanks, outside these rules, in stage 5. Totals move nothing until stage 4 counts
-    ///     them down, so no move ever sends one twice. Each item's kind is passed in, worked out once by the caller from the
-    ///     game's definitions.
+    ///     Items only: gases are set on their tanks, outside these rules, in stage 5. A total gives or takes up to its amount,
+    ///     and is counted down by what each transfer moved (<see cref="CountDown" />), so no total is ever sent twice. Each
+    ///     item's kind is passed in, worked out once by the caller from the game's definitions.
     /// </remarks>
     public static class TransferRules
     {
         /// <summary>No limit: what a request with no stock level wants.</summary>
         public const double NoLimit = double.PositiveInfinity;
+
+        /// <summary>
+        ///     Counts the total <paramref name="list" /> holds for <paramref name="what" /> down by <paramref name="moved" />,
+        ///     removing it once used up; returns true if the list changed.
+        /// </summary>
+        /// <remarks>Only an item's own entry holds a total: a whole kind moves all or nothing.</remarks>
+        public static bool CountDown(TransferList list, MyDefinitionId what, double moved)
+        {
+            var entry = list.Find(what);
+            if (entry == null || entry.Limit != EntryLimit.Total || moved <= 0)
+                return false;
+            // To the six decimals the game moves ores and ingots in, so no remainder too small to move is left behind.
+            entry.Amount = Math.Round(entry.Amount - moved, 6);
+            // Below the least an ore or ingot moves it is used up; counted items count down in whole units.
+            // Used up, it goes. Beside its whole kind, which only a saved setup holds, the kind then covers the item, as the
+            // list says (decided 2026-11-24, for Mal to confirm).
+            // So is a remainder the game's fixed-point numbers round to nothing: no transfer could ever move it.
+            if (entry.Amount < ConnectorSetup.LeastAmount || (double)(MyFixedPoint)entry.Amount <= 0)
+                list.Entries.Remove(entry);
+            return true;
+        }
 
         /// <summary>
         ///     Returns how much of <paramref name="what" />, of <paramref name="kind" />, a connector whose offer list is
@@ -37,6 +59,9 @@ namespace SprocketConnector.Moving
                 case EntryLimit.Stock:
                     // Hold back: everything above the amount.
                     return Math.Max(0, held - entry.Amount);
+                case EntryLimit.Total:
+                    // Up to what is left of the total; an all-except list never holds one.
+                    return offers.IsAllExcept ? 0 : Math.Min(held, Math.Max(0, entry.Amount));
                 default:
                     return 0;
             }
@@ -64,6 +89,9 @@ namespace SprocketConnector.Moving
                 case EntryLimit.Stock:
                     // A stock level: what is short of it.
                     return Math.Max(0, entry.Amount - held);
+                case EntryLimit.Total:
+                    // Up to what is left of the total, whatever is held; an all-except list never holds one.
+                    return requests.IsAllExcept ? 0 : Math.Max(0, entry.Amount);
                 default:
                     return 0;
             }

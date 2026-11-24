@@ -11,6 +11,17 @@ working name, `SprocketConnector` (namespace, projects, folders, text keys, and 
 repository (Mal: "I don't mind the repo being called SprocketConnector"). `DockedConstruct` keeps its id, agreed with
 Sprocket.
 
+**Workshop:** "Malware's Connector Exchange (Bleeding Edge)" is item 3845156514, unlisted (made 2026-11-24 on Mal's
+word, from `319bb7c`); there is no stable item yet. Its deploy folder is
+`E:\Data\sesaves\Mods\Malware's Connector Exchange (Bleeding Edge)`, whose `modinfo.sbmi` holds the id. There is no
+`bleeding-edge` branch or mdk.ini section yet: an update packs the approved commit with MDK's packer to a scratch
+folder, robocopies it over the deploy folder with `/MIR /XF modinfo.sbmi metadata.mod`, and pushes with SEWorkshopTool
+`--update-only` (Sprocket's `se-workshop-publish` skill), only on Mal's word. Steam's anonymous
+GetPublishedFileDetails answers 9 for the item although its page opens for anyone: check an unlisted item by its page.
+Its page is `Workshop/description.bleeding-edge.txt`, in Mal's voice. On every Workshop item of the
+mod, Maltek Symbols (3807241468) and Space Engineers Font Styles (3814731076) must be set as dependencies (Mal,
+2026-11-24: "it must be a dependency"), as the page tells players they come with it.
+
 **Thumbnail** (Mal, 2026-11-24): Sprocket's Companion layout (sprocket-main's
 `..\Sprocket\art\thumbnail\build_companion_thumb.py`), titled "Malware's" over "Connector Exchange", with the Sprocket
 Automation Companion stamp. The picture is a real game shot, for the item icons: the setup screen zoomed in, centred,
@@ -246,8 +257,9 @@ Moving uses the game's conveyor check (Mal: "Of course it must"), cached and upd
   at 0. Offered, with H held by the source construct: only-these gives All H, Hold back n max(0, H - n), unlisted 0;
   all-except gives unlisted H, None 0, Hold back n max(0, H - n). Wanted, with D held by the destination:
   only-these gives All no limit, Stock n max(0, n - D), unlisted 0; all-except gives unlisted no limit, None 0,
-  Stock n max(0, n - D). A Total gives 0 on both sides until stage 4 counts totals down (Mal, 2026-11-21), so no
-  press sends one twice. A whole kind is All (None in all-except); where a saved setup holds an item beside its
+  Stock n max(0, n - D). A Total n offers min(H, n) and wants n, whatever is held (only-these lists only), and
+  each transfer counts both sides' totals for the item down by exactly what moved, removing one used up (stage 4), so
+  no total is ever sent twice. A whole kind is All (None in all-except); where a saved setup holds an item beside its
   kind, the item's own entry wins. A connector with no setup offers and requests nothing, so pushing to a ship
   without the mod moves nothing.
 - **Both ways.** An item type that both directions' lists would move moves in neither, for an exchange and a press
@@ -309,28 +321,38 @@ Moving uses the game's conveyor check (Mal: "Of course it must"), cached and upd
 1. Project skeleton and the docked construct name: the connector's read-only terminal property `DockedConstruct`,
    whose id never changes once released. Written; not yet game tested.
 2. Setup data: offer and request lists, their modes, counts and "ever" entries; saved on the block, synced, edited
-   on a basic setup screen. Built; its game checks below are still to be done by hand.
+   on a basic setup screen. Built, and tried in the game by Mal (2026-11-24: "The setup screen _is_ tested in the
+   game"). Open: whether a gas's amount may also be given in liters, beside a percentage.
 3. Item push and pull: the automatic exchange on lock, with its Automatic checkbox, and Push and Pull as terminal
    actions (toolbars, button panels, timer blocks; no terminal buttons), and Keep clear's moving: the mod works on its own, without Sprocket
    (Mal, 2026-11-20), and Sprocket is one more way to call them. Built 2026-11-21 to 22; its automated game tests pass
    (SprocketConnector.GameTests), and the stage 3 checks listed below are still to be done.
-4. "Ever" entries counting down and deleting themselves. Not yet agreed: a total the server lowers while a player has
-   the setup screen open would be put back up as the screen's lists arrive. Proposed only, for Mal to decide: totals
-   left unedited on the screen keep the server's lower value.
+4. "Ever" entries counting down and deleting themselves. Built 2026-11-24. Each transfer counts the totals down on the
+   server (`TransferRules.CountDown`); the players are told the counted setups at most once a second
+   (`SetupSync.Update`), never a message a transfer. A screen open meanwhile: the server notes the setup it showed as the
+   screen opens, and as it closes, totals the player left as shown keep the server's value, or stay gone if used up
+   (Mal, 2026-11-24, `ConnectorSetup.KeepCounted`); a total the player changed or added is the player's. A total's least
+   is one counted item, or 0.000001 kg of an ore or ingot (Mal, 2026-11-24: the game keeps them to six decimals), and
+   a remainder below a kilogram is kept as it is on reading. Gas totals wait for stage 5. Below 0.01 kg an ore's or
+   ingot's amount is noise and does not move, except a total's last remainder, which moves down to 0.000001 kg.
+   A used-up total always goes; where a saved setup also holds the item's whole kind (which the screen never makes),
+   the kind then covers the item, as the list says (decided 2026-11-24, for Mal to confirm; keeping it as a total of
+   0 was tried and dropped for the dead rows it left).
+   Known limit: an edit that lands on the number shown (a total of 50 removed and added again at 50) reads as no edit,
+   so it takes the server's count; telling them apart would need the screen to mark edited entries.
 5. Gases.
 6. Sprocket integration: push and pull as Sprocket actions, and whatever the mod API lacks, asked of `sprocket-main`.
    Sprocket is not a concern until the connector mod works on its own (Mal, 2026-11-20). `sprocket-main` holds the
    agreed `docked ship` change (read `DockedConstruct`) until then: tell it when the mod is well along.
 
-To check in the game before stage 2 counts as done, as no review or shot can: the setup window over the open terminal;
-item icons drawn from their definition ids; the picker's plain, Ctrl, Shift and double presses, and a press on a row's
-box counting once; one player at a time per screen, and the lock released on disconnect; Keep clear redrawn when the
-server's value arrives; a connector's setup read on a pasted or streamed grid; a grid split or merge keeping the
-connector the same block, so a screen open over it keeps its lock; the setup text staying within the game's network
-message size; and a second world loaded in the same game run getting the terminal controls once.
+Toolbars over the network, as Sprocket has proved in the game (sprocket-main, 2026-11-24): a ship's toolbar (cockpit,
+control seat, remote control) runs an action only on the pressing player's machine and sends nothing, so the mod's own
+message is needed, and the server must check the sender may use the block, as it does; a button panel pressed by a
+client and a sensor run it on the server. Not proved by Sprocket: timer blocks and event controllers (expected server),
+a seat another player occupies, a slot acting on a docked grid's block, and a listen host.
 
-To check in the game before stage 3 counts as done: that a toolbar press runs only on the presser's machine, so the
-message is needed, and one press never runs both there and on the server; how long the conveyor rebuild after a lock
+To check in the game before stage 3 counts as done: those toolbar cases Sprocket has not proved, with a joined run
+once the Workshop item allows it; how long the conveyor rebuild after a lock
 takes; that a player with access only to A cannot drain an enemy B; and that a world saved with a move under way, as
 a pressed one resting on a full hold, takes it up again on loading, on a dedicated server too, and sends no player the
 carrier.

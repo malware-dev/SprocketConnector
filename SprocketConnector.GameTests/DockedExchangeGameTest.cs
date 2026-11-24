@@ -141,6 +141,19 @@ namespace SprocketConnector.GameTests
                     yield return GameTestTime.PerSecond;
                 _report.Check("relock exchanges again", Amount(shipCargo, Steel) == 400,
                     $"the ship holds {Amount(shipCargo, Steel)} steel plates after unlocking and locking at once; 400 were expected");
+
+                // A total of 50, pulled against a request for all: exactly 50 move, and the used-up total goes from the list.
+                var stationHeld = Amount(stationCargo, Steel);
+                SetUp(stationConnector, "offer Total 50 MyObjectBuilder_Component/SteelPlate\n");
+                SetUp(shipConnector, "request None 0 MyObjectBuilder_Component/SteelPlate\n");
+                shipConnector.GetActionWithName("ConnectorExchange_Pull")?.Apply(shipConnector);
+                for (var waited = 0; waited < 20 && Amount(shipCargo, Steel) < 450; waited++)
+                    yield return GameTestTime.PerSecond;
+                yield return 2 * GameTestTime.PerSecond;
+                string left = Connector(stationConnector).Setup.Write();
+                _report.Check("a total counts down and goes", Amount(shipCargo, Steel) == 450 && Amount(stationCargo, Steel) == stationHeld - 50 && !left.Contains("SteelPlate"),
+                    $"the ship holds {Amount(shipCargo, Steel)} steel plates and the station {Amount(stationCargo, Steel)}; 450 and {stationHeld - 50} were expected, "
+                    + $"and the station's setup is now \"{left.Replace("\n", " | ")}\"");
             }
             finally
             {

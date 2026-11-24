@@ -67,8 +67,8 @@ namespace SprocketConnector.SetupScreen
             _isShowing = true;
             _amount.IsVisible = limit != EntryLimit.None;
             _amount.Maximum = _isGas && limit == EntryLimit.Stock ? 100 : (double?)null;
-            // A total of zero is finished before it begins: one is the least.
-            _amount.Minimum = limit == EntryLimit.Total ? 1 : 0;
+            // A total of zero is finished before it begins: the least is one counted item, or the least an ore or ingot moves.
+            _amount.Minimum = limit != EntryLimit.Total ? 0 : _isCounted || _isGas ? 1 : ConnectorSetup.LeastAmount;
             _amount.IsInteger = limit == EntryLimit.Total ? _isCounted || _isGas : _isCounted && !_isGas;
             _amount.Value = _entry.Amount;
             _unit.Text = !_isGas || limit == EntryLimit.None ? "" : limit == EntryLimit.Stock ? "%" : "L";

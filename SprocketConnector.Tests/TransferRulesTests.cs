@@ -90,13 +90,80 @@ namespace SprocketConnector.Tests
         }
 
         [Fact]
-        public void TotalsMoveNothingYet()
+        public void TotalsGiveAndTakeUpToWhatIsLeft()
         {
             var from = Setup("offer Total 50 MyObjectBuilder_Component/SteelPlate\n");
-            var to = Setup("request Total 50 MyObjectBuilder_Component/SteelPlate\n");
-            Assert.Equal(0, TransferRules.Offered(from.Offers, Steel, ItemKind.Component, 500));
-            Assert.Equal(0, TransferRules.Wanted(to.Requests, Steel, ItemKind.Component, 0));
+            var to = Setup("request Total 80 MyObjectBuilder_Component/SteelPlate\n");
+            Assert.Equal(50, TransferRules.Offered(from.Offers, Steel, ItemKind.Component, 500));
+            Assert.Equal(30, TransferRules.Offered(from.Offers, Steel, ItemKind.Component, 30));
+            // A requested total ignores what is held: it is how many more, ever.
+            Assert.Equal(80, TransferRules.Wanted(to.Requests, Steel, ItemKind.Component, 1000));
+            Assert.Equal(50, TransferRules.Amount(from, to, Steel, ItemKind.Component, 500, 1000));
         }
+
+        [Fact]
+        public void TotalsCountDownAndGoAtZero()
+        {
+            var setup = Setup("offer Total 50 MyObjectBuilder_Component/SteelPlate\noffer Stock 10 MyObjectBuilder_Ingot/Iron\n");
+            Assert.True(TransferRules.CountDown(setup.Offers, Steel, 20));
+            Assert.Equal(30, setup.Offers.Find(Steel).Amount);
+            Assert.False(TransferRules.CountDown(setup.Offers, Iron, 5));
+            Assert.Equal(10, setup.Offers.Find(Iron).Amount);
+            Assert.True(TransferRules.CountDown(setup.Offers, Steel, 30));
+            Assert.Null(setup.Offers.Find(Steel));
+        }
+
+        [Fact]
+        public void AUsedUpTotalBesideItsKindLeavesTheKind()
+        {
+            // As only a saved setup holds: the item's own total wins over its kind while it lasts; used up, it goes, and the
+            // kind covers the item, as the list says.
+            var setup = Setup("offer None 0 kind:Ingot\noffer Total 50 MyObjectBuilder_Ingot/Iron\n");
+            Assert.Equal(50, TransferRules.Offered(setup.Offers, Iron, ItemKind.Ingot, 500));
+            TransferRules.CountDown(setup.Offers, Iron, 50);
+            Assert.Null(setup.Offers.Find(Iron));
+            Assert.Equal(500, TransferRules.Offered(setup.Offers, Iron, ItemKind.Ingot, 500));
+        }
+
+        [Fact]
+        public void AnIngotTotalKeepsItsFraction()
+        {
+            var setup = Setup("request Total 10.5 MyObjectBuilder_Ingot/Iron\n");
+            TransferRules.CountDown(setup.Requests, Iron, 10);
+            var read = new ConnectorSetup();
+            read.Read(setup.Write());
+            Assert.Equal(0.5, read.Requests.Find(Iron).Amount, 6);
+        }
+
+        [Fact]
+        public void UneditedTotalsKeepTheServersCount()
+        {
+            var shown = Setup("offer Total 50 MyObjectBuilder_Component/SteelPlate\noffer Total 40 MyObjectBuilder_Component/Computer\n"
+                              + "offer Total 30 MyObjectBuilder_Component/MetalGrid\n");
+            var current = Setup("offer Total 20 MyObjectBuilder_Component/SteelPlate\noffer Total 10 MyObjectBuilder_Component/Computer\n");
+            // Steel left alone, computers changed by the player, metal grids left alone but used up meanwhile, motors added.
+            var sent = Setup("offer Total 50 MyObjectBuilder_Component/SteelPlate\noffer Total 45 MyObjectBuilder_Component/Computer\n"
+                             + "offer Total 30 MyObjectBuilder_Component/MetalGrid\noffer Total 5 MyObjectBuilder_Component/Motor\n");
+            sent.KeepCounted(shown, current);
+            Assert.Equal(20, sent.Offers.Find(Steel).Amount);
+            Assert.Equal(45, sent.Offers.Find(Component("Computer")).Amount);
+            Assert.Null(sent.Offers.Find(Component("MetalGrid")));
+            Assert.Equal(5, sent.Offers.Find(Component("Motor")).Amount);
+        }
+
+        [Fact]
+        public void ATotalShownTwiceIsLeftAloneAsEither()
+        {
+            // An ask answered twice under lag: the window was made from the first, the server noted both.
+            var first = Setup("offer Total 50 MyObjectBuilder_Component/SteelPlate\n");
+            var second = Setup("offer Total 30 MyObjectBuilder_Component/SteelPlate\n");
+            var current = Setup("offer Total 20 MyObjectBuilder_Component/SteelPlate\n");
+            var sent = Setup("offer Total 50 MyObjectBuilder_Component/SteelPlate\n");
+            sent.KeepCounted(new[] { first, second }, current);
+            Assert.Equal(20, sent.Offers.Find(Steel).Amount);
+        }
+
+        static MyDefinitionId Component(string subtype) => new MyDefinitionId(typeof(MyObjectBuilder_Component), subtype);
 
         [Fact]
         public void GasesAreNotItems()

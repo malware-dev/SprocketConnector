@@ -27,6 +27,9 @@ namespace SprocketConnector.Setup
         /// <summary>Raised on the server as a player is let open a connector's screen, by connector id and steam id, before the answer is sent.</summary>
         public event Action<long, ulong> Opening;
 
+        /// <summary>Raised on the server as a hold ends, by connector id: let go, dropped with its block, or its player gone.</summary>
+        public event Action<long> Ended;
+
         /// <summary>
         ///     Initializes the holds on <paramref name="channel" />, which must carry the types <see cref="Carry" /> adds;
         ///     <paramref name="isOpenHere" /> says whether a connector's screen is open on this machine, by connector id.
@@ -59,7 +62,12 @@ namespace SprocketConnector.Setup
         {
             if (_isServer)
             {
-                answered(Take(connector, MyAPIGateway.Multiplayer.MyId, MyAPIGateway.Session.Player?.IdentityId ?? 0));
+                // Raised for the server's own player too, as for any other, so what the screen was shown is noted on every grant.
+                var self = MyAPIGateway.Multiplayer.MyId;
+                var opens = Take(connector, self, MyAPIGateway.Session.Player?.IdentityId ?? 0);
+                if (opens)
+                    Opening?.Invoke(connector, self);
+                answered(opens);
                 return;
             }
 
@@ -116,6 +124,7 @@ namespace SprocketConnector.Setup
                 return;
             _holders.Remove(connector);
             Forget(holder);
+            Ended?.Invoke(connector);
         }
 
         /// <summary>Returns true if <paramref name="player" />, by steam id, has the setup screen of <paramref name="connector" /> open.</summary>
@@ -202,6 +211,7 @@ namespace SprocketConnector.Setup
                 return;
             _holders.Remove(connector);
             Forget(player);
+            Ended?.Invoke(connector);
         }
 
         // A player holding nothing more needs no entry for their disconnect.
@@ -238,7 +248,10 @@ namespace SprocketConnector.Setup
             }
 
             foreach (var connector in _released)
+            {
                 _holders.Remove(connector);
+                Ended?.Invoke(connector);
+            }
         }
     }
 }

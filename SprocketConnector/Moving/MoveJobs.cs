@@ -50,7 +50,19 @@ namespace SprocketConnector.Moving
         public MoveJobs()
         {
             _kindOf = KindOf;
+            _counted = (connector, isUsedUp) =>
+            {
+                Counted?.Invoke(connector);
+                // A total used up has gone from its list: every job on the connector plans again, as on any setup change.
+                if (isUsedUp)
+                    SetupChanged(connector);
+            };
         }
+
+        /// <summary>Raised as a transfer counts down a connector's totals, so every player is told.</summary>
+        public event Action<ConnectorBlock> Counted;
+
+        readonly Action<ConnectorBlock, bool> _counted;
 
         /// <summary>Stops every job and lets go of what they watch.</summary>
         public void Close()
@@ -95,7 +107,7 @@ namespace SprocketConnector.Moving
             }
 
             // Made first, so a failure leaves any earlier one as it was; one left from an earlier lock, not yet visited, is replaced.
-            var job = new MoveJob(from, to, isAutomatic, CacheOf(from, to), _kindOf, Now);
+            var job = new MoveJob(from, to, isAutomatic, CacheOf(from, to), _kindOf, _counted, Now);
             if (old != null)
                 _jobs.Remove(old);
             _moves[key] = job;

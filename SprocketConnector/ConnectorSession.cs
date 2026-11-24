@@ -70,7 +70,10 @@ namespace SprocketConnector
                 Jobs = new MoveJobs();
             _actions = new MoveActions(_channel, Jobs);
             if (Jobs != null)
+            {
                 Sync.SetupChanged += Jobs.SetupChanged;
+                Jobs.Counted += Sync.Counted;
+            }
             // The game redraws a terminal control only when told: a setting from the server tells it.
             Sync.SwitchesShown += () =>
             {
@@ -168,6 +171,7 @@ namespace SprocketConnector
             if (Jobs == null)
                 return;
             Jobs.Update();
+            Sync.Update();
             // Removed from the world, as by a cleanup tool, it is made again: the game saves a removed one no more.
             if (_carrier != null && _carrier.IsGone)
             {

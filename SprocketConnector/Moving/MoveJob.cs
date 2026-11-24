@@ -22,8 +22,12 @@ namespace SprocketConnector.Moving
         static readonly TimeSpan FirstWait = TimeSpan.FromSeconds(10);
         static readonly TimeSpan BlockedRest = TimeSpan.FromSeconds(10);
 
+        // Below this an ore's or ingot's amount is counting noise, as stock levels summed from six-decimal amounts leave.
+        const double NoiseFloor = 0.01;
+
         readonly PairCache _cache;
         readonly Func<MyDefinitionId, ItemKind> _kindOf;
+        readonly Action<ConnectorBlock, bool> _counted;
         readonly List<MyDefinitionId> _plan = new List<MyDefinitionId>();
         readonly TimeSpan _started;
         TimeSpan _nextCheck;
@@ -36,13 +40,16 @@ namespace SprocketConnector.Moving
         TimeSpan _sleepsUntil;
 
         /// <summary>Initializes a move from <paramref name="from" />'s construct to <paramref name="to" />'s, learning across the pair in <paramref name="cache" />.</summary>
-        public MoveJob(ConnectorBlock from, ConnectorBlock to, bool isAutomatic, PairCache cache, Func<MyDefinitionId, ItemKind> kindOf, TimeSpan now)
+        /// <remarks><paramref name="counted" /> is told each connector whose totals a transfer counted down, and whether one was used up.</remarks>
+        public MoveJob(ConnectorBlock from, ConnectorBlock to, bool isAutomatic, PairCache cache, Func<MyDefinitionId, ItemKind> kindOf, Action<ConnectorBlock, bool> counted,
+            TimeSpan now)
         {
             From = new ConstructSide(from);
             To = new ConstructSide(to);
             IsAutomatic = isAutomatic;
             _cache = cache;
             _kindOf = kindOf;
+            _counted = counted;
             _started = now;
             _nextCheck = now;
         }
@@ -128,9 +135,11 @@ namespace SprocketConnector.Moving
             if (_next >= _plan.Count)
                 _next = 0;
             var what = _plan[_next];
-            var amount = Amount(what);
-            // A weighed remainder below a hundredth is counting noise, finer than a transfer moves.
-            if (amount < 0.01)
+            // As the game holds it: an amount its fixed-point numbers round to nothing cannot move at all.
+            var amount = (double)(MyFixedPoint)Amount(what);
+            // A weighed amount below a hundredth is counting noise, not worth a conveyor search; but a total's last crumb moves
+            // down to the least the game moves, or it would be left for good.
+            if (amount < (IsCrumbOfTotal(what) ? ConnectorSetup.LeastAmount : NoiseFloor) || amount <= 0)
             {
                 _plan.RemoveAt(_next);
                 _blocked = 0;
@@ -202,6 +211,11 @@ namespace SprocketConnector.Moving
             }
         }
 
+        // Whether a total on either side has only a crumb left of what: below the noise floor, so its last remainder moves.
+        bool IsCrumbOfTotal(MyDefinitionId what) => IsCrumb(From.Connector.Setup.Offers.Find(what)) || IsCrumb(To.Connector.Setup.Requests.Find(what));
+
+        static bool IsCrumb(TransferEntry entry) => entry != null && entry.Limit == EntryLimit.Total && entry.Amount < NoiseFloor;
+
         double Amount(MyDefinitionId what) =>
             TransferRules.Amount(From.Connector.Setup, To.Connector.Setup, what, _kindOf(what), From.Count(what), To.Count(what));
 
@@ -210,7 +224,9 @@ namespace SprocketConnector.Moving
         // check refusing, and is remembered. Returns false if no pair of inventories is left to try.
         bool MoveSome(MyDefinitionId what, double amount, TimeSpan now)
         {
-            var unit = (MyFixedPoint)(ItemKinds.IsCounted(_kindOf(what)) ? 1 : 0.01);
+            // The least worth looking for room for and taking from: a hundredth, or a total's last crumb, so a nearly full target
+            // is never taken for a refusing one.
+            var unit = (MyFixedPoint)(ItemKinds.IsCounted(_kindOf(what)) ? 1 : IsCrumbOfTotal(what) ? ConnectorSetup.LeastAmount : NoiseFloor);
             foreach (var source in From.TakeFrom)
             {
                 // A block ground down since the last listing is passed over: its inventory goes with it.
@@ -226,10 +242,20 @@ namespace SprocketConnector.Moving
                     var stack = (double)source.GetItemAt(index).Value.Amount;
                     var before = (double)source.GetItemAmount(what);
                     var tried = (MyFixedPoint)Math.Min(amount, stack);
+                    // Less than the game can move, through rounding: nothing to try, and no refusal to learn.
+                    if ((double)tried <= 0)
+                        continue;
                     source.TransferItemTo(target, index, amount: tried, checkConnection: true);
                     var moved = before - (double)source.GetItemAmount(what);
                     From.ForgetCounts();
                     To.ForgetCounts();
+                    // Totals count down by exactly what moved, on both sides, so none is ever sent twice.
+                    // One used up goes from its list, which changes what the lists allow: told as such, so every job on the
+                    // connector plans again.
+                    if (TransferRules.CountDown(From.Connector.Setup.Offers, what, moved))
+                        _counted(From.Connector, From.Connector.Setup.Offers.Find(what) == null);
+                    if (TransferRules.CountDown(To.Connector.Setup.Requests, what, moved))
+                        _counted(To.Connector, To.Connector.Setup.Requests.Find(what) == null);
                     // The game moves what part fits, and the target had room for a unit: nothing moved is the conveyor check refusing.
                     if (moved <= 0)
                         _cache.Refuse(source, target, what, now);

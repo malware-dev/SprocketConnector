@@ -1,5 +1,6 @@
 using Mal.MdkModMixin.Network;
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
 using VRage.Game;
@@ -37,6 +38,9 @@ namespace SprocketConnector.Setup
 
         /// <summary>Returns how many bytes <paramref name="text" />, a setup as <see cref="Write" /> writes it, takes on the network.</summary>
         public static int SizeOf(string text) => ByteData.SizeOfString(text);
+
+        /// <summary>The least amount of an ore or ingot the game moves, in kilograms: it keeps them to six decimals.</summary>
+        public const double LeastAmount = 0.000001;
 
         string _unreadable;    // a setup saved in a newer format, kept word for word
 
@@ -158,8 +162,12 @@ namespace SprocketConnector.Setup
             // None has no amount, as the screen keeps it.
             if (entry.Limit == EntryLimit.None)
                 entry.Amount = 0;
-            if (entry.Limit == EntryLimit.Total && entry.Amount < 1)
+            // A total is at least its least: one counted item, or the least of an ore or ingot the game moves. What is left of
+            // one counted down is never below that (TransferRules.CountDown removes it first), so a remainder is kept as saved.
+            if (entry.Limit == EntryLimit.Total && (ItemKinds.IsCounted(kind) || kind == ItemKind.Gas) && entry.Amount < 1)
                 entry.Amount = 1;
+            else if (entry.Limit == EntryLimit.Total && entry.Amount < LeastAmount)
+                entry.Amount = LeastAmount;
             if (kind == ItemKind.Gas && entry.Limit == EntryLimit.Stock)
                 entry.Amount = Math.Min(entry.Amount, 100);
             else if (kind == ItemKind.Gas || ItemKinds.IsCounted(kind))
@@ -250,6 +258,53 @@ namespace SprocketConnector.Setup
             // and dropping it here would save it away for good. The rule that a kind replaces its single items is the screen's.
             if (list.Entries.Count < MostEntries && !list.Holds(entry))
                 list.Entries.Add(entry);
+        }
+
+        /// <summary>
+        ///     Gives every total in this setup, sent from a setup screen, that the player left as <paramref name="shown" /> showed
+        ///     it the value <paramref name="current" /> holds now, removing it where it was used up meanwhile.
+        /// </summary>
+        /// <remarks>
+        ///     The server counts totals down while a screen is open, and the screen sends its lists back as they were shown
+        ///     (Mal, 2026-11-24: totals left unedited keep the server's value). A total the player changed or added keeps the
+        ///     player's value.
+        /// </remarks>
+        public void KeepCounted(ConnectorSetup shown, ConnectorSetup current) => KeepCounted(new[] { shown }, current);
+
+        /// <summary>As <see cref="KeepCounted(ConnectorSetup, ConnectorSetup)" />, where the screen may have been shown any of <paramref name="shown" />.</summary>
+        /// <remarks>An ask answered twice, as under lag, shows the server's setup twice; the window was made from either.</remarks>
+        public void KeepCounted(IList<ConnectorSetup> shown, ConnectorSetup current)
+        {
+            KeepCounted(Offers, shown, setup => setup.Offers, current.Offers);
+            KeepCounted(Requests, shown, setup => setup.Requests, current.Requests);
+        }
+
+        static void KeepCounted(TransferList sent, IList<ConnectorSetup> shown, Func<ConnectorSetup, TransferList> listOf, TransferList current)
+        {
+            for (var i = sent.Entries.Count - 1; i >= 0; i--)
+            {
+                var entry = sent.Entries[i];
+                if (entry.IsKind || entry.Limit != EntryLimit.Total || !WasShown(entry, shown, listOf))
+                    continue;
+                var now = current.Find(entry.What);
+                if (now != null && now.Limit == EntryLimit.Total)
+                    entry.Amount = now.Amount;
+                else
+                    sent.Entries.RemoveAt(i);
+            }
+        }
+
+        // Whether entry is a total exactly as one of the setups shown held it: left alone by the player.
+        static bool WasShown(TransferEntry entry, IList<ConnectorSetup> shown, Func<ConnectorSetup, TransferList> listOf)
+        {
+            foreach (var setup in shown)
+            {
+                var was = listOf(setup).Find(entry.What);
+                if (was != null && was.Limit == EntryLimit.Total && was.Amount == entry.Amount)
+                    return true;
+            }
+
+            return false;
         }
     }
 }
