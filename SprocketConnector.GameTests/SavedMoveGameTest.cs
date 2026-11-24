@@ -52,27 +52,60 @@ namespace SprocketConnector.GameTests
 
             var station = DockedExchangeGameTest.Place(StationName, Station, Vector3.Forward, true);
             var ship = DockedExchangeGameTest.Place(ShipName, Station + new Vector3D(0, 0, -2.5), Vector3.Backward, false);
-            yield return 6 * GameTestTime.PerSecond;
-            var stationConnector = DockedExchangeGameTest.Find<IMyShipConnector>(station);
-            var shipConnector = DockedExchangeGameTest.Find<IMyShipConnector>(ship);
-            var shipCargo = DockedExchangeGameTest.Find<IMyCargoContainer>(ship);
+            // Left for the save only when everything before it passed: otherwise the reloaded pass would find half a setup.
+            var isReady = false;
+            try
+            {
+                if (station == null || ship == null)
+                {
+                    _report.Fail("saved: grids placed", "the station or the ship was not placed");
+                    yield break;
+                }
 
-            // Manual on both, so locking moves nothing by itself: only the press does.
-            DockedExchangeGameTest.Add(DockedExchangeGameTest.Find<IMyCargoContainer>(station), Steel, 300);
-            SetUp(stationConnector, "manual\noffer None 0 MyObjectBuilder_Component/SteelPlate\n");
-            SetUp(shipConnector, "manual\nrequest Stock 300 MyObjectBuilder_Component/SteelPlate\n");
-            DockedExchangeGameTest.Add(shipCargo, Stone, 100000);
-            stationConnector.Connect();
-            yield return 2 * GameTestTime.PerSecond;
-            _report.Check("saved: connectors locked", stationConnector.Status == ConnectorStatus.Connected, $"the station's connector is {stationConnector.Status}");
+                yield return 6 * GameTestTime.PerSecond;
+                var stationConnector = DockedExchangeGameTest.Find<IMyShipConnector>(station);
+                var shipConnector = DockedExchangeGameTest.Find<IMyShipConnector>(ship);
+                var shipCargo = DockedExchangeGameTest.Find<IMyCargoContainer>(ship);
+                var stationCargo = DockedExchangeGameTest.Find<IMyCargoContainer>(station);
+                var sessionType = ModTypes.Find("SprocketConnector.ConnectorSession");
+                if (stationConnector == null || shipConnector == null || shipCargo == null || stationCargo == null || sessionType == null)
+                {
+                    _report.Fail("saved: blocks found", "a connector or a cargo container of the station or the ship is missing, or the mod's session");
+                    yield break;
+                }
 
-            shipConnector.GetActionWithName("ConnectorExchange_Pull")?.Apply(shipConnector);
-            yield return 3 * GameTestTime.PerSecond;
-            _report.Check("saved: the pull rests on a full hold", DockedExchangeGameTest.Amount(shipCargo, Steel) == 0,
-                $"the ship holds {DockedExchangeGameTest.Amount(shipCargo, Steel)} steel plates before the save; none were expected");
-            dynamic session = ModTypes.Find("SprocketConnector.ConnectorSession").GetProperty("Instance").GetValue(null);
-            string saved = session.Jobs.Saved();
-            _report.Check("saved: the move is under way as the world saves", saved.Contains("press"), $"the moves to save are \"{saved.Replace("\n", " | ")}\"");
+                // Manual on both, so locking moves nothing by itself: only the press does.
+                DockedExchangeGameTest.Add(stationCargo, Steel, 300);
+                SetUp(stationConnector, "manual\noffer None 0 MyObjectBuilder_Component/SteelPlate\n");
+                SetUp(shipConnector, "manual\nrequest Stock 300 MyObjectBuilder_Component/SteelPlate\n");
+                DockedExchangeGameTest.Add(shipCargo, Stone, 100000);
+                stationConnector.Connect();
+                yield return 2 * GameTestTime.PerSecond;
+                var isLocked = stationConnector.Status == ConnectorStatus.Connected;
+                _report.Check("saved: connectors locked", isLocked, $"the station's connector is {stationConnector.Status}");
+                if (!isLocked)
+                    yield break;
+
+                shipConnector.GetActionWithName("ConnectorExchange_Pull")?.Apply(shipConnector);
+                yield return 3 * GameTestTime.PerSecond;
+                var isResting = DockedExchangeGameTest.Amount(shipCargo, Steel) == 0;
+                _report.Check("saved: the pull rests on a full hold", isResting,
+                    $"the ship holds {DockedExchangeGameTest.Amount(shipCargo, Steel)} steel plates before the save; none were expected");
+                if (!isResting)
+                    yield break;
+                dynamic session = sessionType.GetProperty("Instance").GetValue(null);
+                string saved = session.Jobs.Saved();
+                isReady = saved.Contains("press");
+                _report.Check("saved: the move is under way as the world saves", isReady, $"the moves to save are \"{saved.Replace("\n", " | ")}\"");
+            }
+            finally
+            {
+                if (!isReady)
+                {
+                    ship?.Close();
+                    station?.Close();
+                }
+            }
         }
 
         /// <summary>Checks the move goes on, in the pass on the reloaded world.</summary>

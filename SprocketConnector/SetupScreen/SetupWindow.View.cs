@@ -20,6 +20,8 @@ namespace SprocketConnector.SetupScreen
         void CreateView(string title, ListColumn offers, ListColumn requests)
         {
             Placement = FixedSize.Size(720f, 720f);
+            // The window's fill follows the game's interface background opacity, as the game's own screens do.
+            Base.FollowsUserBackgroundOpacity = true;
             Content = new VStack
             {
                 Base = { Padding = new Thickness(12f), Spacing = 12f },

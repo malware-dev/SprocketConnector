@@ -30,7 +30,7 @@
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>
-    <PackageReference Include="Mal.MdkModMixin.Lumel" Version="1.0.0-beta.6" />
+    <PackageReference Include="Mal.MdkModMixin.Lumel" Version="1.0.0-beta.7" />
     <PackageReference Include="Mal.MdkModMixin.Network" Version="1.0.1" />
     <PackageReference Include="Mal.Mdk2.References" Version="2.2.9">
       <PrivateAssets>all</PrivateAssets>

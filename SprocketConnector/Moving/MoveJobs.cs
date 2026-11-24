@@ -112,6 +112,9 @@ namespace SprocketConnector.Moving
                 if (new Pair(_resumed[i].From, _resumed[i].To).Equals(key))
                     _resumed.RemoveAt(i);
             }
+
+            if (_resumed.Count == 0)
+                _unlockedSinceLoad.Clear();
         }
 
         /// <summary>Notes that <paramref name="connector" /> has locked or unlocked; on lock, the pair exchanges by itself if both are automatic.</summary>

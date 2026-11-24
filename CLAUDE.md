@@ -21,7 +21,10 @@ taken by `-Only thumbnail` in the client (`ThumbnailGameTest`), cut at the crop 
 apostrophe, is sprocket-main's; until merged it is only in Sprocket's `expression-drag` worktree). The csproj packs
 `thumb.png` with the mod. The
 test world loads Maltek Symbols and Space Engineers Font Styles, without which the window's marks draw as letters.
-Lumel windows ignore the game's UI background opacity setting.
+Since Lumel 1.0.0-beta.7 every window of the mod's (the setup window, the picker, its message boxes) has its fill follow
+the game's interface background opacity (`FollowsUserBackgroundOpacity`), as the game's own screens do (Mal,
+2026-11-24: "the mod should enable it"). The game's default is 80%, so the windows are a little see-through unless a
+player sets it higher; the thumbnail is shot at that default.
 
 ## What it is for (settled with the maintainer, 2026-11-10)
 
@@ -286,8 +289,10 @@ Moving uses the game's conveyor check (Mal: "Of course it must"), cached and upd
   connectors are locked to each other with readable setups, and an automatic one only while both are still automatic;
   it then waits for the conveyors to join as on docking. Saved text this version cannot read, as a newer one's, is kept
   as it was until a job of this version's is saved over it. A save in the tick a world's very first job starts, before
-  the next update makes the carrier, does not keep that job. Open, older than this: a pair the game links again only
-  after the five-second window counts as docking, and exchanges. Persisted, never to change: `Carrier.Key` (claimed in
+  the next update makes the carrier, does not keep that job. Open, older than this: a pair the game links
+  again only after the five-second window counts as docking, and exchanges; one with a saved press then also runs that
+  exchange beside it. Telling such a late link from a real docking was tried and dropped (2026-11-24): every way found
+  had holes, for a case not yet seen in the game. Persisted, never to change: `Carrier.Key` (claimed in
   `Content/Data/EntityComponents.sbc` beside the setup's key), the variable `sprocketconnector.carrier`, and the
   format's words.
 

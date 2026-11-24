@@ -268,6 +268,7 @@ namespace SprocketConnector.SetupScreen
             MessageBox question = null;
             _question = question = new MessageBox
             {
+                Base = { FollowsUserBackgroundOpacity = true },
                 Message = Markdown.Parse(dropped),
                 ShowsCancel = false,
                 DefaultButton = MessageBoxAnswer.No,

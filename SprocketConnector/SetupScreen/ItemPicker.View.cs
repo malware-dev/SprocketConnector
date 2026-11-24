@@ -21,6 +21,8 @@ namespace SprocketConnector.SetupScreen
         {
             IsModal = true;
             Placement = FixedSize.Size(480f, 640f);
+            // As the setup window: the fill follows the game's interface background opacity.
+            Base.FollowsUserBackgroundOpacity = true;
             Content = new VStack
             {
                 Base = { Padding = new Thickness(12f), Spacing = 8f },

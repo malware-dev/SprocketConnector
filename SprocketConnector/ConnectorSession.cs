@@ -416,6 +416,8 @@ namespace SprocketConnector
             MessageBox notice = null;
             notice = new MessageBox
             {
+                // As every window of the mod's: the fill follows the game's interface background opacity.
+                Base = { FollowsUserBackgroundOpacity = true },
                 Message = Markdown.Parse(Texts.Get(key)),
                 ShowsCancel = false,
                 YesText = Texts.Get("SprocketConnector.Setup.Ok"),
