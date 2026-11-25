@@ -175,6 +175,13 @@ namespace SprocketConnector.Moving
             _hasCountedAll = true;
         }
 
+        /// <summary>Counts every type, where the counts were forgotten since.</summary>
+        public void CountIfNeeded()
+        {
+            if (!_hasCountedAll)
+                CountAll();
+        }
+
         /// <summary>Forgets the counts, so they are made again from the inventories: each tick, and after a move.</summary>
         public void ForgetCounts()
         {

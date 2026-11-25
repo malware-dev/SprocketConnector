@@ -24,11 +24,22 @@ namespace SprocketConnector.Setup
         readonly List<long> _released = new List<long>();
         readonly Func<long, bool> _isOpenHere;
 
-        /// <summary>Raised on the server as a player is let open a connector's screen, by connector id and steam id, before the answer is sent.</summary>
-        public event Action<long, ulong> Opening;
+        /// <summary>On the server, sends a player let open a connector's screen what it shows, by connector id and steam id, before the answer is sent; returns false where it cannot, and the screen stays shut.</summary>
+        public Func<long, ulong, bool> Opening { get; set; }
 
         /// <summary>Raised on the server as a hold ends, by connector id: let go, dropped with its block, or its player gone.</summary>
         public event Action<long> Ended;
+
+        /// <summary>On the server, returns true where another connector sharing the connector's setup has its screen open to a player other than the one asking, by connector id and steam id.</summary>
+        public Func<long, ulong, bool> IsHeldBeside { get; set; }
+
+        /// <summary>Returns true if the screen of <paramref name="connector" /> is open to a player other than <paramref name="player" />, by steam id.</summary>
+        /// <remarks>Answered on the server only, which keeps the holds.</remarks>
+        public bool IsHeldByOther(long connector, ulong player)
+        {
+            ulong holder;
+            return _holders.TryGetValue(connector, out holder) && holder != player;
+        }
 
         /// <summary>
         ///     Initializes the holds on <paramref name="channel" />, which must carry the types <see cref="Carry" /> adds;
@@ -65,8 +76,12 @@ namespace SprocketConnector.Setup
                 // Raised for the server's own player too, as for any other, so what the screen was shown is noted on every grant.
                 var self = MyAPIGateway.Multiplayer.MyId;
                 var opens = Take(connector, self, MyAPIGateway.Session.Player?.IdentityId ?? 0);
-                if (opens)
-                    Opening?.Invoke(connector, self);
+                if (opens && Opening != null && !Opening(connector, self))
+                {
+                    Let(connector, self);
+                    opens = false;
+                }
+
                 answered(opens);
                 return;
             }
@@ -144,8 +159,12 @@ namespace SprocketConnector.Setup
                 if (hold.Says == SetupHoldSays.Open)
                 {
                     var opens = Take(hold.Connector, sender, MyAPIGateway.Players.TryGetIdentityId(sender));
-                    if (opens)
-                        Opening?.Invoke(hold.Connector, sender);
+                    if (opens && Opening != null && !Opening(hold.Connector, sender))
+                    {
+                        Let(hold.Connector, sender);
+                        opens = false;
+                    }
+
                     _channel.Send(new SetupHold { Connector = hold.Connector, Says = opens ? SetupHoldSays.Yes : SetupHoldSays.No, Ask = hold.Ask }, sender, true);
                 }
                 else if (hold.Says == SetupHoldSays.Close)
@@ -197,7 +216,8 @@ namespace SprocketConnector.Setup
             }
 
             ulong holder;
-            if (identity == 0 || !block.HasPlayerAccess(identity) || _holders.TryGetValue(connector, out holder) && holder != player)
+            if (identity == 0 || !block.HasPlayerAccess(identity) || _holders.TryGetValue(connector, out holder) && holder != player
+                || (IsHeldBeside?.Invoke(connector, player) ?? false))
                 return false;
             _holders[connector] = player;
             _identities[identity] = player;

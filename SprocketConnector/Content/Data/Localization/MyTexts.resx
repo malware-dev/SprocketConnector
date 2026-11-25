@@ -57,6 +57,42 @@
     <value>Connector setup - {name}</value>
     <comment>Title of the transfer setup window. {name} is the connector&apos;s name.</comment>
   </data>
+  <data name="SprocketConnector.Setup.Group" xml:space="preserve">
+    <value>Setup group</value>
+    <comment>Label left of the field at the top of the transfer setup window naming the connector's setup group: connectors in one group share one setup.</comment>
+  </data>
+  <data name="SprocketConnector.Setup.GroupTip" xml:space="preserve">
+    <value>Connectors in the same setup group share one setup. Pick a group, or type a new name to start one.</value>
+    <comment>Tooltip of the setup group field at the top of the transfer setup window.</comment>
+  </data>
+  <data name="SprocketConnector.Setup.SharedBy" xml:space="preserve">
+    <value>Shared by {count} connectors on {construct}</value>
+    <comment>Line under the setup group field. {count} is how many connectors use the group's setup, always more than one; {construct} is the construct's name.</comment>
+  </data>
+  <data name="SprocketConnector.Setup.Looking" xml:space="preserve">
+    <value>Looking up the setup group...</value>
+    <comment>Line under the setup group field while the server is asked for the group just typed or picked.</comment>
+  </data>
+  <data name="SprocketConnector.Setup.GroupInUse" xml:space="preserve">
+    <value>Another player has this setup group open, so the connector stays in its group.</value>
+    <comment>Shown over the setup screen when the group picked is open on another connector by another player.</comment>
+  </data>
+  <data name="SprocketConnector.Setup.GroupTooLarge" xml:space="preserve">
+    <value>This setup group's setup is too large to show, so the connector stays in its group.</value>
+    <comment>Shown over the setup screen when the group picked holds a setup larger than can be sent, which only a setup edited outside the game can be.</comment>
+  </data>
+  <data name="SprocketConnector.Setup.NotKept" xml:space="preserve">
+    <value>Your changes to the setup were not kept, as the setup group changed while you edited it. Open the screen again to see it as it is now.</value>
+    <comment>Shown when the server refused the lists a closed setup screen sent, as they would have replaced a group's lists the player was never shown.</comment>
+  </data>
+  <data name="SprocketConnector.Setup.OnlyThis" xml:space="preserve">
+    <value>Used by this connector only</value>
+    <comment>Line under the setup group field, when no other connector uses the group's setup.</comment>
+  </data>
+  <data name="SprocketConnector.Setup.EditsLost" xml:space="preserve">
+    <value>Your changes to {group} will be lost.</value>
+    <comment>Asked when a player picks another existing setup group in the transfer setup window after editing the lists: the window then shows that group's lists. {group} is the group the player is leaving.</comment>
+  </data>
   <data name="SprocketConnector.Setup.Close" xml:space="preserve">
     <value>Close</value>
     <comment>Tooltip of the close cross at the right end of the transfer setup window's title.</comment>
@@ -292,10 +328,6 @@ Add anyway?</value>
   <data name="SprocketConnector.Setup.Ok" xml:space="preserve">
     <value>OK</value>
     <comment>Button that closes the notice above.</comment>
-  </data>
-  <data name="SprocketConnector.Setup.Unreadable" xml:space="preserve">
-    <value>This connector was set up by a newer version of the mod. Update the mod to change its setup.</value>
-    <comment>Shown in place of a connector's setup screen when its setup was saved in a newer format, which this version keeps but cannot read.</comment>
   </data>
   <data name="SprocketConnector.Picker.TooMany" xml:space="preserve">
     <value>A list holds at most {count} entries. Untick some, or add a whole kind instead.</value>

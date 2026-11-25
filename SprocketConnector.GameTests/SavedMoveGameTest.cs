@@ -153,12 +153,12 @@ namespace SprocketConnector.GameTests
             return found.FirstOrDefault() as IMyCubeGrid;
         }
 
-        // The connector's setup, as its saved text after the format version.
+        // The connector's setup, in the test notation.
         void SetUp(IMyShipConnector block, string text)
         {
             dynamic connector = _connectorType.GetMethod("Of", BindingFlags.Public | BindingFlags.Static).Invoke(null, new object[] { block });
             connector.ReadStorage();
-            connector.Setup.Read("1\n" + text);
+            SetupNotation.Apply((object)connector, text);
         }
     }
 }

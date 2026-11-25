@@ -1,7 +1,7 @@
 namespace SprocketConnector.Setup
 {
     /// <summary>A kind of item or gas, as a whole-kind entry names it and the picker groups by it, in the picker's order.</summary>
-    /// <remarks>Stored by name in the block's saved setup: a name never changes once released.</remarks>
+    /// <remarks>Stored by number in the block's saved setup: a value's number never changes once released.</remarks>
     public enum ItemKind
     {
         /// <summary>Gases, such as hydrogen and oxygen.</summary>

@@ -12,7 +12,7 @@ using VRage.ObjectBuilders;
 
 namespace SprocketConnector
 {
-    /// <summary>The mod's part of a connector: its transfer setup, kept in the block's storage.</summary>
+    /// <summary>The mod's part of a connector: its setup group, its switches, and the group's lists where it keeps them, in the block's storage.</summary>
     [MyEntityComponentDescriptor(typeof(MyObjectBuilder_ShipConnector), false)]
     public class ConnectorBlock : MyGameLogicComponent
     {
@@ -26,8 +26,63 @@ namespace SprocketConnector
         /// <summary>The connector block.</summary>
         public IMyShipConnector Block { get; private set; }
 
-        /// <summary>The connector's transfer setup; empty until the block's storage has been read.</summary>
-        public readonly ConnectorSetup Setup = new ConnectorSetup();
+        readonly ConnectorSetup _own = new ConnectorSetup();
+        bool _hasOwnLists;
+
+        /// <summary>The lists the connector moves by: on the server its group's, shared with every connector of it; elsewhere the copy last told.</summary>
+        /// <remarks>Empty until the block's storage has been read.</remarks>
+        public ConnectorSetup Setup => Group?.Setup ?? _own;
+
+        /// <summary>The connector's setup group, by name.</summary>
+        public string GroupName = GroupNames.Default;
+
+        /// <summary>The connector's setup group on the server, as last sorted; null elsewhere, and before the first sorting.</summary>
+        public SetupGroup Group;
+
+        /// <summary>The lists the connector holds itself: read from its storage, or told by the server; on the server, a group not yet sorted takes them.</summary>
+        public ConnectorSetup OwnLists => _own;
+
+        /// <summary>Whether whatever lands in the connector's own inventory is moved on to a nearby inventory of its construct.</summary>
+        public bool KeepsClear;
+
+        /// <summary>Whether the connector exchanges by itself while locked; on unless turned off.</summary>
+        public bool IsAutomatic = true;
+
+        /// <summary>The setup's view last sent by the server for the setup screen; null before.</summary>
+        public SetupView View;
+
+        /// <summary>Returns whether <paramref name="which" /> is on.</summary>
+        public bool Get(SetupSwitch which) => which == SetupSwitch.KeepClear ? KeepsClear : IsAutomatic;
+
+        /// <summary>Turns <paramref name="which" /> on or off.</summary>
+        public void Set(SetupSwitch which, bool on)
+        {
+            if (which == SetupSwitch.KeepClear)
+                KeepsClear = on;
+            else
+                IsAutomatic = on;
+        }
+
+        /// <summary>Returns what the connector stores: its group, its switches, and the group's lists where it is the group's hero.</summary>
+        public StoredSetup ToStored()
+        {
+            var keepsLists = Group != null ? Group.Hero == this && !Group.Setup.IsEmpty : _hasOwnLists;
+            var stored = keepsLists ? Setup.ToStored() : new StoredSetup();
+            stored.Group = GroupNames.IsDefault(GroupName) ? null : GroupName;
+            stored.KeepsClear = KeepsClear;
+            stored.IsManual = !IsAutomatic;
+            return stored;
+        }
+
+        /// <summary>Takes what <paramref name="stored" /> holds as the connector's: its group, its switches, and lists where it holds them.</summary>
+        public void Load(StoredSetup stored)
+        {
+            GroupName = GroupNames.Clean(stored?.Group);
+            KeepsClear = stored?.KeepsClear ?? false;
+            IsAutomatic = !(stored?.IsManual ?? false);
+            _hasOwnLists = stored != null && (stored.Offers != null || stored.Requests != null);
+            _own.Load(_hasOwnLists ? stored : null);
+        }
 
         /// <summary>Returns the mod's part of <paramref name="block" />, or null where it is not a connector.</summary>
         public static ConnectorBlock Of(IMyTerminalBlock block) => block?.GameLogic?.GetAs<ConnectorBlock>();
@@ -53,7 +108,7 @@ namespace SprocketConnector
             if (_inventory != null)
                 _inventory.ContentsChanged += ItemsChanged;
             // Items already in it, as the world loads, are moved on too.
-            if (Setup.KeepsClear && _inventory != null && _inventory.GetItemsCount() > 0)
+            if (KeepsClear && _inventory != null && _inventory.GetItemsCount() > 0)
                 ConnectorSession.Instance?.Jobs?.KeepClear(this);
             // Locked already as the world loads: no exchange, as it was made when it locked.
         }
@@ -65,7 +120,7 @@ namespace SprocketConnector
         // off, which raises nothing, still clears.
         void ItemsChanged(MyInventoryBase inventory)
         {
-            if (Setup.KeepsClear && inventory.GetItemsCount() > 0)
+            if (KeepsClear && inventory.GetItemsCount() > 0)
                 ConnectorSession.Instance?.Jobs?.KeepClear(this);
         }
 
@@ -87,8 +142,9 @@ namespace SprocketConnector
                 Block.Storage = new MyModStorageComponent();
             string saved;
             if (Block.Storage.TryGetValue(StorageKey, out saved))
-                Setup.Read(saved);
+                Load(GameBinary.Unpack<StoredSetup>(saved));
             _hasReadStorage = true;
+            ConnectorSession.Instance?.Groups?.Add(this);
             return true;
         }
 
@@ -110,13 +166,14 @@ namespace SprocketConnector
         /// <inheritdoc />
         public override bool IsSerialized()
         {
-            // Until the saved setup is read, Setup is empty, and writing it would wipe the blueprint's.
+            // Until the saved setup is read, the connector holds none, and writing it would wipe the blueprint's.
             if (_hasReadStorage)
             {
-                if (Setup.IsEmpty)
+                var stored = ToStored();
+                if (stored.Group == null && !stored.KeepsClear && !stored.IsManual && stored.Offers == null && stored.Requests == null)
                     Block.Storage.Remove(StorageKey);
                 else
-                    Block.Storage[StorageKey] = Setup.Write();
+                    Block.Storage[StorageKey] = GameBinary.Pack(stored);
             }
 
             return base.IsSerialized();

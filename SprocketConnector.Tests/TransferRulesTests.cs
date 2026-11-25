@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using SprocketConnector.Moving;
 using SprocketConnector.Setup;
 using VRage.Game;
@@ -15,12 +16,12 @@ namespace SprocketConnector.Tests
         // Item ids are read back by their type's name, which the game's type table knows only once the game fills it at start.
         static TransferRulesTests() => MyObjectBuilderType.RegisterFromAssembly(typeof(MyObjectBuilder_Component).Assembly, true);
 
-        // A setup read from its saved text, whose every line must have been read.
+        // A setup as the notation describes it, after a trip through its stored form, which must keep every entry.
         static ConnectorSetup Setup(string text)
         {
             var setup = new ConnectorSetup();
-            setup.Read("1\n" + text);
-            Assert.Equal(text.TrimEnd('\n'), setup.Write().Substring(2).TrimEnd('\n'));
+            setup.Load(ProtoRoundTrip.Of(SetupNotation.Parse(text).ToStored()));
+            Assert.Equal(text, SetupNotation.Write(setup));
             return setup;
         }
 
@@ -131,7 +132,7 @@ namespace SprocketConnector.Tests
             var setup = Setup("request Total 10.5 MyObjectBuilder_Ingot/Iron\n");
             TransferRules.CountDown(setup.Requests, Iron, 10);
             var read = new ConnectorSetup();
-            read.Read(setup.Write());
+            read.Load(ProtoRoundTrip.Of(setup.ToStored()));
             Assert.Equal(0.5, read.Requests.Find(Iron).Amount, 6);
         }
 
@@ -161,6 +162,21 @@ namespace SprocketConnector.Tests
             var sent = Setup("offer Total 50 MyObjectBuilder_Component/SteelPlate\n");
             sent.KeepCounted(new[] { first, second }, current);
             Assert.Equal(20, sent.Offers.Find(Steel).Amount);
+        }
+
+        [Fact]
+        public void AConstructPassesOnOnlyWhatItBothWantsAndGives()
+        {
+            // In by one connector, out by another: the loop rule's step through a construct.
+            var takesAll = Setup("request None 0 MyObjectBuilder_Component/SteelPlate\n");
+            var givesAll = Setup("offer None 0 MyObjectBuilder_Component/SteelPlate\n");
+            Assert.True(TransferRules.PassesOn(takesAll, givesAll, Steel, ItemKind.Component));
+            // Wants below 500 and gives above 1000: it settles between, and passes nothing on.
+            var stocks = Setup("request Stock 500 MyObjectBuilder_Component/SteelPlate\n");
+            var holdsBack = Setup("offer Stock 1000 MyObjectBuilder_Component/SteelPlate\n");
+            Assert.False(TransferRules.PassesOn(stocks, holdsBack, Steel, ItemKind.Component));
+            // Gives nothing on: no step through.
+            Assert.False(TransferRules.PassesOn(takesAll, Setup("offer None 0 MyObjectBuilder_Ingot/Iron\n"), Steel, ItemKind.Component));
         }
 
         static MyDefinitionId Component(string subtype) => new MyDefinitionId(typeof(MyObjectBuilder_Component), subtype);
@@ -202,22 +218,77 @@ namespace SprocketConnector.Tests
         }
 
         [Fact]
-        public void UnreadableSetupMovesNothing()
+        public void NothingStoredReadsEmpty()
         {
-            var newer = new ConnectorSetup();
-            newer.Read("2\nsomething new\n");
-            Assert.Equal(0, TransferRules.Amount(newer, Setup("request except\n"), Steel, ItemKind.Component, 100, 0));
+            var setup = SetupNotation.Parse("offer None 0 MyObjectBuilder_Component/SteelPlate\n");
+            setup.Load(null);
+            Assert.True(setup.IsEmpty);
         }
 
         [Fact]
-        public void AutomaticRoundTrips()
+        public void AStoredSetupFromAnywhereKeepsTheScreensBounds()
         {
-            var setup = new ConnectorSetup { IsAutomatic = false, KeepsClear = true };
+            var stored = new StoredSetup
+            {
+                Offers = new StoredList
+                {
+                    IsAllExcept = true,
+                    Entries = new List<StoredEntry>
+                    {
+                        new StoredEntry { What = Steel, Limit = EntryLimit.Total, Amount = 50 },
+                        new StoredEntry { What = Iron, Limit = EntryLimit.Stock, Amount = double.NaN },
+                        new StoredEntry { What = Iron, Limit = (EntryLimit)7, Amount = 1 },
+                        new StoredEntry { IsKind = true, Kind = (ItemKind)99 },
+                        new StoredEntry { What = new SerializableDefinitionId { TypeIdString = "MyObjectBuilder_NoSuchType", SubtypeName = "X" }, Limit = EntryLimit.None }
+                    }
+                },
+                Requests = new StoredList { Entries = new List<StoredEntry>() }
+            };
+            for (var i = 0; i < ConnectorSetup.MostEntries + 50; i++)
+                stored.Requests.Entries.Add(new StoredEntry { What = new MyDefinitionId(typeof(MyObjectBuilder_Component), "Part" + i), Limit = EntryLimit.Stock, Amount = 1.5 });
+            var setup = new ConnectorSetup();
+            setup.Load(ProtoRoundTrip.Of(stored));
+            // The total in an all-except list turns None; the rest of the offers do not read.
+            Assert.True(setup.Offers.IsAllExcept);
+            Assert.Single(setup.Offers.Entries);
+            Assert.Equal(EntryLimit.None, setup.Offers.Entries[0].Limit);
+            Assert.Equal(0, setup.Offers.Entries[0].Amount);
+            // No more than a list holds, each counted item's amount whole.
+            Assert.Equal(ConnectorSetup.MostEntries, setup.Requests.Entries.Count);
+            Assert.Equal(2, setup.Requests.Entries[0].Amount);
+        }
+
+        [Fact]
+        public void ACopyHoldsTheSameLists()
+        {
+            var setup = SetupNotation.Parse("offer except\nrequest Total 5 MyObjectBuilder_Component/SteelPlate\nrequest None 0 kind:Ingot\n");
             var copy = setup.Copy();
-            Assert.False(copy.IsAutomatic);
-            Assert.True(copy.KeepsClear);
-            Assert.True(new ConnectorSetup().IsAutomatic);
-            Assert.False(copy.IsEmpty);
+            Assert.True(copy.HasSameLists(setup));
+            copy.Requests.Entries[0].Amount = 4;
+            Assert.False(copy.HasSameLists(setup));
+            Assert.False(new ConnectorSetup().HasSameLists(setup));
+        }
+
+        [Theory]
+        [InlineData("Docks", "Docks")]
+        [InlineData("  Docks ", "Docks")]
+        [InlineData("default", "Default")]
+        [InlineData("  DEFAULT ", "Default")]
+        [InlineData("", "Default")]
+        [InlineData("   ", "Default")]
+        [InlineData(null, "Default")]
+        public void GroupNamesAreTrimmedAndDefaultIsOne(string typed, string name)
+        {
+            Assert.Equal(name, GroupNames.Clean(typed));
+        }
+
+        [Fact]
+        public void GroupNamesMatchWithoutCase()
+        {
+            Assert.True(GroupNames.AreSame("docks ", "Docks"));
+            Assert.True(GroupNames.AreSame("", "DEFAULT"));
+            Assert.False(GroupNames.AreSame("Docks", "Hangar"));
+            Assert.Equal(GroupNames.LongestName, GroupNames.Clean(new string('x', 60)).Length);
         }
     }
 }

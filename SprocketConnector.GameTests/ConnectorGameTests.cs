@@ -34,6 +34,15 @@ namespace SprocketConnector.GameTests
             var exchange = new DockedExchangeGameTest(run.Report).Run();
             while (exchange.MoveNext())
                 yield return exchange.Current;
+            var open = new OpenExchangeGameTest(run.Report).Run();
+            while (open.MoveNext())
+                yield return open.Current;
+            var loop = new OpenExchangeGameTest(run.Report).RunLoop();
+            while (loop.MoveNext())
+                yield return loop.Current;
+            var shared = new OpenExchangeGameTest(run.Report).RunSharedTotal();
+            while (shared.MoveNext())
+                yield return shared.Current;
             if (GameTestRun.Variable("SAVE") == null)
                 yield break;
             var beforeSave = saved.BeforeSave();

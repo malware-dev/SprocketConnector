@@ -16,23 +16,28 @@ namespace SprocketConnector.Moving
         static readonly TimeSpan BlockedRest = TimeSpan.FromSeconds(10);
         readonly PairCache _cache = new PairCache();
         readonly Func<MyDefinitionId, ItemKind> _kindOf;
+        readonly Action<IJob> _due;
         bool _isReady;
         int _listedUnder;
         TimeSpan _sleepsUntil;
         TimeSpan _waitsUntil;    // as the world loads, until its conveyors are joined
 
-        /// <summary>Initializes the job for <paramref name="connector" />.</summary>
-        public KeepClearJob(ConnectorBlock connector, Func<MyDefinitionId, ItemKind> kindOf)
+        /// <summary>Initializes the job for <paramref name="connector" />, telling <paramref name="due" /> each time it has work sooner than it last said.</summary>
+        public KeepClearJob(ConnectorBlock connector, Func<MyDefinitionId, ItemKind> kindOf, Action<IJob> due)
         {
             Side = new ConstructSide(connector);
             _kindOf = kindOf;
+            _due = due;
         }
 
         /// <summary>The connector's construct.</summary>
         public ConstructSide Side { get; }
 
-        /// <summary>Returns true once the job has nothing left to do.</summary>
+        /// <summary>Returns true while the job has nothing to do, until woken.</summary>
         public bool IsDone { get; private set; }
+
+        /// <inheritdoc />
+        public TimeSpan DueAt => IsDone ? TimeSpan.MaxValue : _sleepsUntil > _waitsUntil ? _sleepsUntil : _waitsUntil;
 
         /// <summary>Returns true if a step failed, until the connector's setup changes.</summary>
         public bool HasFailed { get; private set; }
@@ -42,11 +47,14 @@ namespace SprocketConnector.Moving
         {
             IsDone = false;
             // Items landing do not cut a rest short: what could not go a moment ago still cannot.
-            if (!isChanged)
-                return;
-            HasFailed = false;
-            _isReady = false;
-            EndRest(true);
+            if (isChanged)
+            {
+                HasFailed = false;
+                _isReady = false;
+                EndRest(true);
+            }
+
+            _due(this);
         }
 
         /// <summary>Ends a rest now; where <paramref name="forgetsRefusals" />, also the refusals it was waiting out.</summary>
@@ -75,7 +83,8 @@ namespace SprocketConnector.Moving
         }
 
         /// <inheritdoc />
-        public void Fail()
+        /// <remarks>It stays idle until the connector's setup changes.</remarks>
+        public void Fail(TimeSpan now)
         {
             HasFailed = true;
             IsDone = true;
@@ -94,11 +103,11 @@ namespace SprocketConnector.Moving
 
             var connector = Side.Connector;
             var inventory = connector.Block.GetInventory(0);
-            if (connector.Block.MarkedForClose || !connector.Setup.KeepsClear || connector.Setup.IsUnreadable || inventory == null || inventory.ItemCount == 0)
+            if (connector.Block.MarkedForClose || !connector.KeepsClear || inventory == null || inventory.ItemCount == 0)
             {
                 // Idle, still watching the grids, so a wake lists nothing again unless they changed; switched off, it lets them go.
                 IsDone = true;
-                if (!connector.Setup.KeepsClear)
+                if (!connector.KeepsClear)
                 {
                     _isReady = false;
                     _cache.Release();

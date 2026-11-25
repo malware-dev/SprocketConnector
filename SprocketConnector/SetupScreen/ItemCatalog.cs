@@ -20,7 +20,7 @@ namespace SprocketConnector.SetupScreen
             _entries.Sort((a, b) => a.Kind != b.Kind ? a.Kind.CompareTo(b.Kind) : string.Compare(a.Name, b.Name, System.StringComparison.CurrentCultureIgnoreCase));
         }
 
-        /// <summary>Returns a catalog of every real inventory item and every gas the game has loaded.</summary>
+        /// <summary>Returns a catalog of every real inventory item and every gas a tank block stores, of what the game has loaded.</summary>
         public static ItemCatalog FromGame()
         {
             var named = new List<KeyValuePair<MyDefinitionId, string>>();
@@ -31,8 +31,20 @@ namespace SprocketConnector.SetupScreen
                     named.Add(new KeyValuePair<MyDefinitionId, string>(item.Id, item.DisplayNameText));
             }
 
+            // Only gases a tank block stores: the game defines gases no block holds, such as water.
+            var stored = new HashSet<MyDefinitionId>();
+            foreach (var definition in MyDefinitionManager.Static.GetAllDefinitions())
+            {
+                var tank = definition as MyGasTankDefinition;
+                if (tank != null && tank.Public)
+                    stored.Add(tank.StoredGasId);
+            }
+
             foreach (var gas in MyDefinitionManager.Static.GetDefinitionsOfType<MyGasProperties>())
-                named.Add(new KeyValuePair<MyDefinitionId, string>(gas.Id, gas.DisplayNameText));
+            {
+                if (stored.Contains(gas.Id))
+                    named.Add(new KeyValuePair<MyDefinitionId, string>(gas.Id, gas.DisplayNameText));
+            }
             return new ItemCatalog(named);
         }
 

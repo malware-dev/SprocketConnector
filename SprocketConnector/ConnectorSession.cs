@@ -41,7 +41,7 @@ namespace SprocketConnector
         NetworkChannel _channel;
         SetupHolds _holds;
         bool _unloading;
-        readonly HashSet<long> _open = new HashSet<long>();    // connectors whose setup screen window is open on this machine
+        readonly Dictionary<long, SetupWindow> _open = new Dictionary<long, SetupWindow>();    // connectors whose setup screen window is open on this machine, to their windows
         Workspace _workspace;
         ItemCatalog _catalog;
 
@@ -55,6 +55,9 @@ namespace SprocketConnector
         /// <summary>The moves under way; on the server only, null elsewhere.</summary>
         public MoveJobs Jobs { get; private set; }
 
+        /// <summary>The setup groups; on the server only, null elsewhere.</summary>
+        public SetupGroups Groups { get; private set; }
+
         MoveActions _actions;
         Carrier _carrier;    // on the server, once the world has had a move under way
         bool _carrierFailed;
@@ -64,16 +67,29 @@ namespace SprocketConnector
         {
             Instance = this;
             _channel = MoveActions.Carry(SetupHolds.Carry(SetupSync.Carry(NetworkChannel.Create(GetType())))).Build();
-            _holds = new SetupHolds(_channel, id => _open.Contains(id));
-            Sync = new SetupSync(_channel, _holds);
+            _holds = new SetupHolds(_channel, id => _open.ContainsKey(id));
             if (NetworkChannel.Network.IsServer)
+            {
+                Groups = new SetupGroups();
                 Jobs = new MoveJobs();
+            }
+
+            Sync = new SetupSync(_channel, _holds, Groups);
             _actions = new MoveActions(_channel, Jobs);
             if (Jobs != null)
             {
                 Sync.SetupChanged += Jobs.SetupChanged;
                 Jobs.Counted += Sync.Counted;
+                // A connector sorted into another group moves by other lists, and stores itself, and its group's hero, anew.
+                Groups.Changed += connector =>
+                {
+                    Jobs.SetupChanged(connector);
+                    Sync.Tell(connector);
+                    if (connector.Group?.Hero != null)
+                        Sync.Tell(connector.Group.Hero);
+                };
             }
+            Sync.LookedUp += LookedUp;
             // The game redraws a terminal control only when told: a setting from the server tells it.
             Sync.SwitchesShown += () =>
             {
@@ -145,14 +161,9 @@ namespace SprocketConnector
             _switchControls.Add(control);
             control.Title = Texts.Id(title);
             control.Tooltip = Texts.Id(tip);
-            control.Getter = block => ReadyOf(block)?.Setup.Get(which) ?? which == SetupSwitch.Automatic;
-            // Hidden where there is no setup to show, as on a projection, which never reads its storage, and where the setup
-            // was saved by a newer version, kept word for word: this version can neither show nor change its switches.
-            control.Visible = block =>
-            {
-                var connector = ReadyOf(block);
-                return connector != null && !connector.Setup.IsUnreadable;
-            };
+            control.Getter = block => ReadyOf(block)?.Get(which) ?? which == SetupSwitch.Automatic;
+            // Hidden where there is no setup to show, as on a projection, which never reads its storage.
+            control.Visible = block => ReadyOf(block) != null;
             control.Setter = (block, on) => Instance?.SetSwitch(ReadyOf(block), which, on);
             MyAPIGateway.TerminalControls.AddControl<IMyShipConnector>(control);
         }
@@ -170,6 +181,8 @@ namespace SprocketConnector
         {
             if (Jobs == null)
                 return;
+            // Sorted first, so the moves of this tick move by the groups as they now are.
+            Groups.Update();
             Jobs.Update();
             Sync.Update();
             // Removed from the world, as by a cleanup tool, it is made again: the game saves a removed one no more.
@@ -221,13 +234,6 @@ namespace SprocketConnector
             return base.GetObjectBuilder();
         }
 
-        /// <summary>Notes that the world has saved, which the game calls after <see cref="GetObjectBuilder" /> on a save only, not as a player joins.</summary>
-        public override void SaveData()
-        {
-            if (_carrier != null && !_carrier.IsGone)
-                Jobs?.WorldSaved();
-        }
-
         /// <inheritdoc />
         public override void Draw()
         {
@@ -246,6 +252,7 @@ namespace SprocketConnector
             _workspace = null;
             _actions?.Close();
             Jobs?.Close();
+            Groups?.Close();
             Sync?.Close();
             _holds?.Close();
             _channel?.Dispose();
@@ -272,14 +279,14 @@ namespace SprocketConnector
         {
             _holds?.Drop(connector.Block.EntityId);
             Jobs?.Closed(connector);
+            Groups?.Remove(connector);
         }
 
         void SetSwitch(ConnectorBlock connector, SetupSwitch which, bool on)
         {
-            // A setup saved by a newer version is kept word for word: no script or click changes its switches.
-            if (connector == null || connector.Setup.Get(which) == on || connector.Setup.IsUnreadable)
+            if (connector == null || connector.Get(which) == on)
                 return;
-            connector.Setup.Set(which, on);
+            connector.Set(which, on);
             Sync.ShareSwitch(connector, which);
         }
 
@@ -291,19 +298,13 @@ namespace SprocketConnector
             var id = connector.Block.EntityId;
             // Pressed again while the window is open: it is open already. Pressed again while the server's answer is awaited,
             // it asks again, so an answer lost on the way never leaves the button dead.
-            if (_open.Contains(id))
+            if (_open.ContainsKey(id))
                 return;
-            // A setup saved by a newer version of the mod is kept as it is, and not edited by this one.
-            if (connector.Setup.IsUnreadable)
-            {
-                ShowNotice("SprocketConnector.Setup.Unreadable");
-                return;
-            }
 
             var asked = MyAPIGateway.Session.ElapsedPlayTime;
             _holds.Ask(id, opens =>
             {
-                if (_open.Contains(id))
+                if (_open.ContainsKey(id))
                     return;
                 // An answer long on its way finds a player who has given up, and a connector gone needs no word: its terminal
                 // closes with it. Either way no screen opens.
@@ -318,14 +319,6 @@ namespace SprocketConnector
                 if (!opens)
                 {
                     ShowNotice("SprocketConnector.Setup.InUse");
-                    return;
-                }
-
-                // The server sent its setup as it let the screen open, which may be one this version cannot read.
-                if (connector.Setup.IsUnreadable)
-                {
-                    _holds.Release(id);
-                    ShowNotice("SprocketConnector.Setup.Unreadable");
                     return;
                 }
 
@@ -345,15 +338,28 @@ namespace SprocketConnector
             });
         }
 
-        // Opens the screen over a copy of the connector's setup, or over draft where given, a draft already edited and
-        // refused as too large, which the player is to trim.
-        void ShowSetup(ConnectorBlock connector, ConnectorSetup edited = null)
+        // Opens the screen over a copy of the lists of the connector's group, as the server last sent them, or over draft where
+        // given, a draft already edited and refused as too large, which the player is to trim.
+        void ShowSetup(ConnectorBlock connector, ConnectorSetup edited = null, string editedGroup = null)
         {
             if (_catalog == null)
                 _catalog = ItemCatalog.FromGame();
-            var draft = edited ?? connector.Setup.Copy();
+            var view = connector.View ?? new SetupView { Group = connector.GroupName };
+            var group = editedGroup ?? view.Group;
+            var draft = edited;
+            if (draft == null)
+            {
+                draft = new ConnectorSetup();
+                var shown = view.Find(group);
+                if (shown?.Lists != null)
+                    draft.Load(shown.Lists);
+                else
+                    draft.Load(connector.Setup.ToStored());
+            }
+
             var tooLarge = false;
-            var window = new SetupWindow(_workspace, _catalog, Texts.Fill("SprocketConnector.Setup.Title", "name", connector.Block.CustomName), draft, () =>
+            SetupWindow window = null;
+            window = new SetupWindow(_workspace, _catalog, Texts.Fill("SprocketConnector.Setup.Title", "name", connector.Block.CustomName), draft, view, name => Sync.Look(connector, name), () =>
             {
                 // A connector already closed has nothing left to set up. One only marked for closing, as when its grid
                 // streams out of this machine's range, still sends: the server, which keeps the block, takes or drops it.
@@ -361,7 +367,9 @@ namespace SprocketConnector
                     return;
                 // Larger than the server takes, it would be refused without a word: the screen opens again on the same
                 // draft instead, with the player told why, so nothing edited is lost.
-                var text = draft.Write();
+                var stored = draft.ToStored();
+                stored.Group = window.GroupName;
+                var text = GameBinary.Pack(stored);
                 if (ConnectorSetup.SizeOf(text) > ConnectorSetup.LongestDraft)
                 {
                     tooLarge = true;
@@ -369,7 +377,7 @@ namespace SprocketConnector
                 }
 
                 Sync.ShareLists(connector, text);
-            }, edited != null);
+            }, edited != null, group);
             // Let go after the draft is sent, which the window does first as it closes.
             var id = connector.Block.EntityId;
             Action<IMyEntity> gone = entity => window.Close();
@@ -387,7 +395,7 @@ namespace SprocketConnector
                         // Guarded as the first opening is: a failure here would otherwise take the game down and keep the hold.
                         try
                         {
-                            ShowSetup(connector, draft);
+                            ShowSetup(connector, draft, window.GroupName);
                             ShowNotice("SprocketConnector.Setup.TooLarge");
                         }
                         catch (Exception failure)
@@ -411,7 +419,28 @@ namespace SprocketConnector
                     _holds.Release(id);
             };
             // Only now the window stands with its way back: a failure before this leaves no screen marked open.
-            _open.Add(id);
+            _open[id] = window;
+        }
+
+        // The server's answer to an open screen's ask for a setup group, or its refusal of lists the screen sent.
+        void LookedUp(GroupLookup lookup)
+        {
+            if (_workspace == null)
+                return;
+            if (lookup.Says == GroupLookupSays.Refused)
+            {
+                ShowNotice("SprocketConnector.Setup.NotKept");
+                return;
+            }
+
+            SetupWindow window;
+            if (!_open.TryGetValue(lookup.Connector, out window) || window == null)
+                return;
+            if (lookup.Says == GroupLookupSays.Held)
+                ShowNotice("SprocketConnector.Setup.GroupInUse");
+            else if (lookup.Says == GroupLookupSays.TooLarge)
+                ShowNotice("SprocketConnector.Setup.GroupTooLarge");
+            window.Answer(lookup.Group, lookup.Says, lookup.View == null ? null : GameBinary.Unpack<GroupView>(lookup.View));
         }
 
         // Says why the setup screen did not open, under the text's key.

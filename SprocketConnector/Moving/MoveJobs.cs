@@ -8,196 +8,437 @@ using VRage.Utils;
 
 namespace SprocketConnector.Moving
 {
-    /// <summary>The moves under way on the server, and what starts them: presses, connectors locking, and items landing in a connector kept clear.</summary>
+    /// <summary>The docked pairs on the server and the work on them: each direction's record, presses, and items landing in a connector kept clear.</summary>
     /// <remarks>
-    ///     A few searches of the conveyor network a tick are shared by every job, a step each in turn. A move is keyed by its
-    ///     two connectors, that way round, so a press for a move already waiting or under way is that move.
+    ///     Every locked pair has a record for each direction for as long as it stays locked. A tick steps only the work that has
+    ///     something to do now, sharing a few searches of the conveyor network; the rest waits on the timetable until it is due,
+    ///     or until something wakes it, and costs nothing meanwhile.
     /// </remarks>
-    public class MoveJobs
+    public class MoveJobs : INetwork
     {
-        /// <summary>How many searches of the conveyor network the jobs may cost a tick, all together.</summary>
+        /// <summary>How many searches of the conveyor network the work may cost a tick, all together.</summary>
         public const int SearchesPerTick = 10;
 
         // How many ticks a lock is given for the game to set up both connectors' links to each other.
         const int LockTicks = 60;
 
-        // How many ticks after the world starts lock events are taken as links the game makes again, not new docking.
+        // How many ticks after the world starts lock events are taken as links the game makes again, whose conveyors are not
+        // joined yet: their records wait until this is over.
         const int LoadTicks = 300;
 
-        // How many ticks after the load window the moves saved with the world wait for their connectors to be linked again.
+        // How many ticks after the load window the presses saved with the world wait for their connectors to be linked again.
         const int ResumeTicks = 1800;
 
-        readonly Dictionary<Pair, MoveJob> _moves = new Dictionary<Pair, MoveJob>();
-        readonly Dictionary<Pair, PairCache> _caches = new Dictionary<Pair, PairCache>();
-        readonly HashSet<Pair> _exchanged = new HashSet<Pair>();    // pairs that exchanged on this lock, until they unlock
-        readonly HashSet<ConnectorBlock> _restored = new HashSet<ConnectorBlock>();    // locks noted as the world loads
+        // Over how many seconds the records' sweeps are spread, each at its own offset.
+        const int SweepSpreadSeconds = 30;
+
+        readonly Dictionary<Pair, DockedPair> _pairs = new Dictionary<Pair, DockedPair>();
+        readonly List<DockedPair> _dropped = new List<DockedPair>();
+        readonly HashSet<ConnectorBlock> _pendingLocks = new HashSet<ConnectorBlock>();    // locked, not yet seen linked to the other
+        readonly List<ConnectorBlock> _linkedNow = new List<ConnectorBlock>();
         readonly Dictionary<long, KeepClearJob> _keepClear = new Dictionary<long, KeepClearJob>();
         readonly Dictionary<ConnectorBlock, int> _locking = new Dictionary<ConnectorBlock, int>();
         readonly Dictionary<MyDefinitionId, ItemKind> _kinds = new Dictionary<MyDefinitionId, ItemKind>();
-        readonly List<IJob> _jobs = new List<IJob>();
-        readonly List<Pair> _ended = new List<Pair>();
         readonly List<ConnectorBlock> _locked = new List<ConnectorBlock>();
-        readonly List<SavedMove> _resumed = new List<SavedMove>();    // moves under way as the world saved, taken up once it has loaded
+        readonly List<SavedMove> _resumed = new List<SavedMove>();    // presses under way as the world saved, taken up once it has loaded
+        readonly HashSet<long> _unlockedSinceLoad = new HashSet<long>();    // while saved presses wait to be taken up
         readonly Func<MyDefinitionId, ItemKind> _kindOf;
-        string _unreadable;    // saved moves this version could not read, kept for the version that wrote them
-        bool _wroteOwn;    // whether the last writing of the moves held this version's
-        readonly HashSet<long> _unlockedSinceLoad = new HashSet<long>();    // while saved moves wait to be taken up
+        readonly Action<IJob> _due;
+        readonly Action<MoveJob> _moved;
+        readonly Action<ConnectorBlock, bool> _counted;
+        readonly Rota _rota = new Rota();
+        readonly Dictionary<IJob, Shift> _shifts = new Dictionary<IJob, Shift>();
+        readonly List<IJob> _active = new List<IJob>();
+        readonly HashSet<IJob> _isActive = new HashSet<IJob>();
         int _turn;
         int _ticks;
+        int _sweepSpread;
+        bool _hasPressed;
         bool _watchesFactions;
 
-        /// <summary>Initializes the jobs; on the server only.</summary>
+        /// <summary>Initializes the work; on the server only.</summary>
         public MoveJobs()
         {
             _kindOf = KindOf;
+            _due = Due;
+            _moved = Moved;
             _counted = (connector, isUsedUp) =>
             {
                 Counted?.Invoke(connector);
-                // A total used up has gone from its list: every job on the connector plans again, as on any setup change.
+                // A total used up has gone from its list: every record on the connector plans again, as on any setup change.
                 if (isUsedUp)
                     SetupChanged(connector);
+            };
+            _groupReleased = GroupReleased;
+            _groupChanged = (group, grid, other) =>
+            {
+                _isGraphChanged = true;
+                // Its record's listing no longer lists what the construct is: listed again as it next counts.
+                Construct construct;
+                if (_constructs.TryGetValue(group, out construct))
+                    construct.Regrouped();
             };
         }
 
         /// <summary>Raised as a transfer counts down a connector's totals, so every player is told.</summary>
         public event Action<ConnectorBlock> Counted;
 
-        readonly Action<ConnectorBlock, bool> _counted;
+        /// <summary>Whether a press was ever made or saved presses wait to be taken up: what the world's save must have a carrier for.</summary>
+        public bool HasMoves => _hasPressed || _resumed.Count > 0;
 
-        /// <summary>Stops every job and lets go of what they watch.</summary>
-        public void Close()
+        // Has job stepped from the next tick on, as it has work sooner than it last said.
+        void Due(IJob job)
         {
-            if (_watchesFactions)
-                MyAPIGateway.Session.Factions.FactionStateChanged -= FactionsChanged;
-            foreach (var cache in _caches.Values)
-                cache.Close();
-            foreach (var job in _keepClear.Values)
-                job.Close();
-            _caches.Clear();
-            _keepClear.Clear();
-            _moves.Clear();
-            _jobs.Clear();
+            Shift shift;
+            if (!_shifts.TryGetValue(job, out shift) || _isActive.Contains(job))
+                return;
+            _rota.Leave(shift);
+            _active.Add(job);
+            _isActive.Add(job);
         }
 
-        /// <summary>Starts moving what <paramref name="from" />'s offers and <paramref name="to" />'s requests allow, from the construct of the one to the other's.</summary>
-        /// <remarks>
-        ///     A move already waiting or under way between the two, that way round, is that move. Nothing starts where the lists
-        ///     cannot meet, as with no setup, or where either connector trades, whose conveyors the game never joins.
-        /// </remarks>
-        /// <returns>Whether a move is under way between the two now.</returns>
-        public bool Start(ConnectorBlock from, ConnectorBlock to, bool isAutomatic = false)
+        // Puts job, stepped but not due now, on the timetable for when it next is; one due never waits until woken.
+        void Schedule(IJob job, TimeSpan now)
         {
-            if (from.Setup.Offers.IsEmpty || to.Setup.Requests.IsEmpty || PairCache.IsTrading(from.Block) || PairCache.IsTrading(to.Block))
-                return false;
-            // Locked within one construct, as a piston head docking to its own base: there is no other side to move to.
-            if (MyAPIGateway.GridGroups.HasConnection(from.Block.CubeGrid, to.Block.CubeGrid, GridLinkTypeEnum.Mechanical))
-                return false;
-            var key = new Pair(from.Block.EntityId, to.Block.EntityId);
-            MoveJob old;
-            if (_moves.TryGetValue(key, out old))
+            Shift shift;
+            if (!_shifts.TryGetValue(job, out shift))
+                return;
+            var due = job.DueAt;
+            if (due == TimeSpan.MaxValue)
+                return;
+            var ticks = (int)Math.Ceiling((due - now).TotalSeconds * 60);
+            _rota.At(shift, _ticks + Math.Max(1, ticks));
+        }
+
+        // Takes job off the timetable and out of the steps for good.
+        void Forget(IJob job)
+        {
+            Shift shift;
+            if (_shifts.TryGetValue(job, out shift))
             {
-                if (!old.IsDone && old.IsStillDocked())
-                {
-                    // A press joins the move under way, which is then the player's: Automatic going off no longer ends it.
-                    if (!isAutomatic)
-                        old.Press();
-                    Resumed(key);
-                    return true;
-                }
+                _rota.Leave(shift);
+                _shifts.Remove(job);
             }
 
-            // Made first, so a failure leaves any earlier one as it was; one left from an earlier lock, not yet visited, is replaced.
-            var job = new MoveJob(from, to, isAutomatic, CacheOf(from, to), _kindOf, _counted, Now);
-            if (old != null)
-                _jobs.Remove(old);
-            _moves[key] = job;
-            _jobs.Add(job);
-            Resumed(key);
+            if (!_isActive.Remove(job))
+                return;
+            var index = _active.IndexOf(job);
+            _active.RemoveAt(index);
+            if (index < _turn)
+                _turn--;
+        }
+
+        void Register(IJob job)
+        {
+            _shifts[job] = new Shift(() => Due(job));
+            Due(job);
+        }
+
+        /// <summary>Runs the work for a tick: what the timetable has due, then a step each in turn for the work that has something to do.</summary>
+        public void Update()
+        {
+            // Watched from the first tick: the factions may not be ready as the session loads.
+            if (!_watchesFactions)
+            {
+                _watchesFactions = true;
+                MyAPIGateway.Session.Factions.FactionStateChanged += FactionsChanged;
+            }
+
+            _ticks++;
+            // Once a second through the resume window, as the game links docked pairs again over the first ticks.
+            if (_resumed.Count > 0 && _ticks >= LoadTicks && (_ticks - LoadTicks) % 60 == 0)
+                Resume(_ticks + 60 > LoadTicks + ResumeTicks);
+            if (_locking.Count > 0)
+                MatchLocks();
+            if (_pendingLocks.Count > 0 && _ticks % 60 == 0)
+                ListLateLinks();
+            _rota.Run(_ticks);
+            if (_active.Count == 0)
+                return;
+            var now = Now;
+            // Only the work stepped this tick counts, so only its counts are made afresh.
+            foreach (var job in _active)
+                (job as MoveJob)?.ForgetCounts();
+
+            // A step each in turn, from where the last tick stopped, until the searches are spent or no job spends any. Work not
+            // due now goes back on the timetable.
+            var searches = SearchesPerTick;
+            var idle = 0;
+            while (searches > 0 && _active.Count > 0 && idle < _active.Count)
+            {
+                if (_turn >= _active.Count)
+                    _turn = 0;
+                var job = _active[_turn];
+                if (Step(job, now))
+                {
+                    searches--;
+                    idle = 0;
+                }
+                else
+                    idle++;
+
+                if (_turn < _active.Count && _active[_turn] == job && job.DueAt > now)
+                {
+                    _active.RemoveAt(_turn);
+                    _isActive.Remove(job);
+                    Schedule(job, now);
+                    // Its idle turn no longer counts, as it is gone from the round.
+                    if (idle > 0)
+                        idle--;
+                    continue;
+                }
+
+                _turn++;
+            }
+        }
+
+        // A step that throws has its job rest, logged, rather than taking the server down with it every tick.
+        static bool Step(IJob job, TimeSpan now)
+        {
+            try
+            {
+                return job.Step(now);
+            }
+            catch (Exception failure)
+            {
+                MyLog.Default.WriteLineAndConsole("SprocketConnector: a move failed and rests: " + failure);
+                job.Fail(now);
+                return false;
+            }
+        }
+
+        // The record of the locked pair of a and b, made where there is none; nothing is done before notBefore.
+        DockedPair Dock(ConnectorBlock a, ConnectorBlock b, TimeSpan notBefore)
+        {
+            var key = Pair.Either(a.Block.EntityId, b.Block.EntityId);
+            DockedPair pair;
+            if (_pairs.TryGetValue(key, out pair))
+                return pair;
+            pair = new DockedPair(a, b, new PairCache());
+            pair.AToB = NewRecord(pair, a, b, notBefore);
+            pair.BToA = NewRecord(pair, b, a, notBefore);
+            pair.Check = new Shift(() => Check(pair));
+            _pairs[key] = pair;
+            _isGraphChanged = true;
+            Check(pair);
+            Register(pair.AToB);
+            Register(pair.BToA);
+            return pair;
+        }
+
+        MoveJob NewRecord(DockedPair pair, ConnectorBlock from, ConnectorBlock to, TimeSpan notBefore)
+        {
+            // Each record sweeps at its own offset, so idle records never all count in one tick.
+            _sweepSpread = (_sweepSpread + 7) % (SweepSpreadSeconds * 10);
+            return new MoveJob(pair, from, to, this, _kindOf, _counted, _moved, _due, TimeSpan.FromSeconds(_sweepSpread / 10.0), notBefore);
+        }
+
+        // The pair's own look, once in a hundred ticks: dropped once unlocked, and its records planned again as trading or one
+        // construct changes, which raise nothing a mod sees.
+        void Check(DockedPair pair)
+        {
+            // Guarded: reading the trading setting, a terminal property, may throw on a modded connector.
+            try
+            {
+                if (!pair.IsLocked)
+                {
+                    Drop(pair);
+                    return;
+                }
+
+                if (pair.LookAgain())
+                {
+                    _isGraphChanged = true;
+                    // What the game refused meanwhile was about conveyors not joined: forgotten.
+                    pair.Cache.ForgetRefusals();
+                    pair.AToB?.Replan();
+                    pair.BToA?.Replan();
+                }
+            }
+            catch (Exception failure)
+            {
+                MyLog.Default.WriteLineAndConsole("SprocketConnector: a docked pair could not be read: " + failure);
+            }
+
+            if (!pair.IsDropped)
+                _rota.At(pair.Check, _ticks + Rota.Places);
+        }
+
+        /// <inheritdoc />
+        /// <remarks>Looked at on the next tick, never in the middle of the step that found it.</remarks>
+        public void Unlinked(DockedPair pair)
+        {
+            if (pair.Check != null && !pair.IsDropped)
+                _rota.At(pair.Check, _ticks + 1);
+        }
+
+        // Lets go of the pair and its records, as it unlocked.
+        void Drop(DockedPair pair)
+        {
+            if (!_pairs.Remove(Pair.Either(pair.A.Block.EntityId, pair.B.Block.EntityId)))
+                return;
+            pair.IsDropped = true;
+            _rota.Leave(pair.Check);
+            foreach (var record in new[] { pair.AToB, pair.BToA })
+            {
+                record.Drop();
+                Forget(record);
+            }
+
+            pair.Cache.Close();
+            _isGraphChanged = true;
+            ForgetUnusedConstructs();
+        }
+
+        // The pair's record of the direction from from to to, or null where the two are not a pair.
+        MoveJob RecordOf(ConnectorBlock from, ConnectorBlock to)
+        {
+            DockedPair pair;
+            if (!_pairs.TryGetValue(Pair.Either(from.Block.EntityId, to.Block.EntityId), out pair))
+                return null;
+            return pair.A == from ? pair.AToB : pair.BToA;
+        }
+
+        /// <summary>Carries out a press: what <paramref name="from" />'s offers and <paramref name="to" />'s requests allow moves from the construct of the one to the other's, whatever Automatic says.</summary>
+        /// <returns>Whether the two are a locked pair, whose record now carries the press out.</returns>
+        public bool Press(ConnectorBlock from, ConnectorBlock to)
+        {
+            var record = RecordOf(from, to);
+            if (record == null)
+            {
+                // Locked but not matched yet, as a press in the second after docking: the pair is made now.
+                if (Docked(from) != to || to.Block.OtherConnector != from.Block)
+                    return false;
+                Dock(from, to, TimeSpan.Zero);
+                record = RecordOf(from, to);
+            }
+
+            record.Press();
+            _hasPressed = true;
+            Resumed(from.Block.EntityId, to.Block.EntityId);
             return true;
         }
 
-        // A move started or joined between two connectors is the saved one between them, if any: it is not taken up again.
-        void Resumed(Pair key)
-        {
-            for (var i = _resumed.Count - 1; i >= 0; i--)
-            {
-                if (new Pair(_resumed[i].From, _resumed[i].To).Equals(key))
-                    _resumed.RemoveAt(i);
-            }
-
-            if (_resumed.Count == 0)
-                _unlockedSinceLoad.Clear();
-        }
-
-        /// <summary>Notes that <paramref name="connector" /> has locked or unlocked; on lock, the pair exchanges by itself if both are automatic.</summary>
-        /// <remarks>
-        ///     The game raises this before it links the two connectors to each other, so the exchange is started over the next
-        ///     ticks, once both see each other.
-        /// </remarks>
+        /// <summary>Notes that <paramref name="connector" /> has locked or unlocked; a lock makes the pair's records once both connectors see each other.</summary>
+        /// <remarks>The game raises this before it links the two connectors to each other, so the pair is matched over the next ticks.</remarks>
         public void LockChanged(ConnectorBlock connector)
         {
             // The game sets the lock flag before raising this (its sources, 2026-11-21): unlocked now is an unlock, undone at once,
-            // so a lock that follows soon after starts afresh. A lock is matched over the next ticks, as the game links the two
-            // connectors to each other only after.
+            // so a lock that follows soon after starts afresh.
             if (connector.Block.Status != Sandbox.ModAPI.Ingame.MyShipConnectorStatus.Connected)
                 Undocked(connector);
             _locking[connector] = LockTicks;
             // Locked, Throw out no longer empties it: a lock ends any rest of the connector's Keep clear job, keeping its refusals,
             // as the conveyors did not change. Not for links the game makes again as the world loads, nor an empty connector.
-            if (_ticks >= LoadTicks && connector.Block.Status == Sandbox.ModAPI.Ingame.MyShipConnectorStatus.Connected && connector.Setup.KeepsClear
+            if (_ticks >= LoadTicks && connector.Block.Status == Sandbox.ModAPI.Ingame.MyShipConnectorStatus.Connected && connector.KeepsClear
                 && (connector.Block.GetInventory(0)?.ItemCount ?? 0) > 0)
                 KeepClear(connector, endsRest: true);
-            // Links the game makes again as a world loads are no new docking, and start no exchange.
-            if (_ticks < LoadTicks && connector.Block.Status == Sandbox.ModAPI.Ingame.MyShipConnectorStatus.Connected)
-                _restored.Add(connector);
         }
 
-        // Its moves end, and what its pairs learned is about grids no longer joined.
         void Undocked(ConnectorBlock connector)
         {
-            foreach (var job in _moves.Values)
-            {
-                if (job.From.Connector == connector || job.To.Connector == connector)
-                    job.End();
-            }
-
             var id = connector.Block.EntityId;
             // Only after the load window: as the world loads, the game may report a connector unlocked before linking it again.
             if (_resumed.Count > 0 && _ticks >= LoadTicks)
                 _unlockedSinceLoad.Add(id);
-            _ended.Clear();
-            foreach (var pair in _caches)
+            _dropped.Clear();
+            foreach (var pair in _pairs.Values)
             {
-                if (pair.Key.Has(id))
-                    _ended.Add(pair.Key);
+                if (pair.Has(connector))
+                    _dropped.Add(pair);
             }
 
-            foreach (var pair in _ended)
-            {
-                _caches[pair].Close();
-                _caches.Remove(pair);
-            }
-
-            _ended.Clear();
-            _exchanged.RemoveWhere(pair => pair.Has(id));
+            foreach (var pair in _dropped)
+                Drop(pair);
+            _dropped.Clear();
         }
 
-        /// <summary>Has every move of <paramref name="connector" /> plan again from its setup as it now is, and clears it if it is now set to keep clear.</summary>
-        /// <remarks>An automatic move whose connectors are no longer both automatic ends.</remarks>
+        // Locks noted over the last ticks: once both connectors see each other, the pair's records. Links the game makes again as
+        // the world loads wait for the load window to end, as their conveyors are not joined yet.
+        void MatchLocks()
+        {
+            _locked.Clear();
+            _locked.AddRange(_locking.Keys);
+            foreach (var connector in _locked)
+            {
+                var other = connector.Block.MarkedForClose ? null : Docked(connector);
+                if (other != null && other.Block.OtherConnector == connector.Block)
+                {
+                    _locking.Remove(connector);
+                    _locking.Remove(other);
+                    var notBefore = _ticks < LoadTicks ? Now + TimeSpan.FromSeconds((LoadTicks - _ticks) / 60.0) : TimeSpan.Zero;
+                    // Guarded as a step is: the pair's first look reads the trading setting and the grid groups.
+                    try
+                    {
+                        Dock(connector, other, notBefore);
+                    }
+                    catch (Exception failure)
+                    {
+                        MyLog.Default.WriteLineAndConsole("SprocketConnector: a docked pair could not be made: " + failure);
+                    }
+
+                    continue;
+                }
+
+                // Taken off already, as the partner of one matched before it this tick.
+                int ticks;
+                if (!_locking.TryGetValue(connector, out ticks))
+                    continue;
+                var left = ticks - 1;
+                if (left <= 0 || connector.Block.MarkedForClose)
+                {
+                    _locking.Remove(connector);
+                    // Locked but not linked in time, as the game may do late on a large world: looked at once a second until it links.
+                    if (!connector.Block.MarkedForClose && connector.Block.Status == Sandbox.ModAPI.Ingame.MyShipConnectorStatus.Connected)
+                        _pendingLocks.Add(connector);
+                }
+                else
+                    _locking[connector] = left;
+            }
+
+            _locked.Clear();
+        }
+
+        // Locks the game linked only after their lock was noted: a pair once both see each other, or forgotten once unlocked.
+        void ListLateLinks()
+        {
+            _linkedNow.Clear();
+            foreach (var connector in _pendingLocks)
+            {
+                if (connector.Block.MarkedForClose || connector.Block.Status != Sandbox.ModAPI.Ingame.MyShipConnectorStatus.Connected)
+                {
+                    _linkedNow.Add(connector);
+                    continue;
+                }
+
+                var other = Docked(connector);
+                if (other == null || other.Block.OtherConnector != connector.Block)
+                    continue;
+                _linkedNow.Add(connector);
+                Dock(connector, other, _ticks < LoadTicks ? Now + TimeSpan.FromSeconds((LoadTicks - _ticks) / 60.0) : TimeSpan.Zero);
+            }
+
+            foreach (var connector in _linkedNow)
+                _pendingLocks.Remove(connector);
+            _linkedNow.Clear();
+        }
+
+        /// <summary>Has every record of <paramref name="connector" />, and of every connector sharing its lists, plan again from them as they now are, and clears it if it is now set to keep clear.</summary>
         public void SetupChanged(ConnectorBlock connector)
         {
-            foreach (var job in _moves.Values)
+            // What the lists allow has changed: the loops are worked out again.
+            _isGraphChanged = true;
+            var lists = connector.Setup;
+            foreach (var pair in _pairs.Values)
             {
-                if (job.From.Connector != connector && job.To.Connector != connector)
+                if (!pair.Has(connector) && pair.A.Setup != lists && pair.B.Setup != lists)
                     continue;
-                if (job.IsAutomatic && !(job.From.Connector.Setup.IsAutomatic && job.To.Connector.Setup.IsAutomatic))
-                    job.End();
-                else
-                    job.Replan();
+                pair.AToB.Replan();
+                pair.BToA.Replan();
             }
 
             KeepClearJob keepClear;
-            if (connector.Setup.KeepsClear)
+            if (connector.KeepsClear)
                 KeepClear(connector, true);
             // Switched off while idle, the job never steps again to let go of the grids it watches: it does here.
             else if (_keepClear.TryGetValue(connector.Block.EntityId, out keepClear))
@@ -214,23 +455,21 @@ namespace SprocketConnector.Moving
                 // A job that failed starts again only on a setup change, not on every item landing or lock.
                 if (job.HasFailed && !isChanged)
                     return;
-                if (job.IsDone)
-                    _jobs.Add(job);
                 job.Wake(isChanged);
                 if (endsRest)
                     job.EndRest(false);
                 return;
             }
 
-            job = new KeepClearJob(connector, _kindOf);
+            job = new KeepClearJob(connector, _kindOf, _due);
             // As the world loads its conveyors are not joined yet, and every move would be refused for a minute: it waits first.
             if (_ticks < LoadTicks)
                 job.WaitUntil(Now + TimeSpan.FromSeconds(5));
             _keepClear[id] = job;
-            _jobs.Add(job);
+            Register(job);
         }
 
-        /// <summary>Forgets <paramref name="connector" />, closing: its jobs end, and what they watch is let go.</summary>
+        /// <summary>Forgets <paramref name="connector" />, closing: its work ends, and what it watches is let go.</summary>
         public void Closed(ConnectorBlock connector)
         {
             KeepClearJob job;
@@ -238,137 +477,376 @@ namespace SprocketConnector.Moving
             {
                 job.Close();
                 _keepClear.Remove(connector.Block.EntityId);
-                _jobs.Remove(job);
+                Forget(job);
             }
 
             // As on undocking: the game may raise no unlock for a connector that goes with its grid.
             _locking.Remove(connector);
-            _restored.Remove(connector);
+            _pendingLocks.Remove(connector);
             Undocked(connector);
         }
 
-        /// <summary>Runs the jobs for a tick.</summary>
-        public void Update()
+        /// <summary>Stops all work and lets go of what it watches.</summary>
+        public void Close()
         {
-            // Watched from the first tick: the factions may not be ready as the session loads.
-            if (!_watchesFactions)
+            if (_watchesFactions)
+                MyAPIGateway.Session.Factions.FactionStateChanged -= FactionsChanged;
+            foreach (var pair in _pairs.Values)
+                pair.Cache.Close();
+            foreach (var job in _keepClear.Values)
+                job.Close();
+            foreach (var group in _constructs.Keys)
             {
-                _watchesFactions = true;
-                MyAPIGateway.Session.Factions.FactionStateChanged += FactionsChanged;
+                group.OnReleased -= _groupReleased;
+                group.OnGridAdded -= _groupChanged;
+                group.OnGridRemoved -= _groupChanged;
             }
 
-            if (_ticks < LoadTicks + ResumeTicks)
-            {
-                _ticks++;
-                // Once a second through the resume window, as the game links docked pairs again over the first ticks.
-                if (_ticks >= LoadTicks && _resumed.Count > 0 && (_ticks - LoadTicks) % 60 == 0)
-                    Resume(_ticks + 60 > LoadTicks + ResumeTicks);
-            }
-            StartExchanges();
-            if (_jobs.Count == 0)
-                return;
-            var now = Now;
-            ForgetCounts();
-            // Once a tick, not on every turn: it reads the trading setting, a terminal property.
-            foreach (var move in _moves.Values)
-            {
-                if (!move.IsDone && !IsStillDocked(move))
-                    move.End();
-            }
+            _pairs.Clear();
+            _keepClear.Clear();
+            _constructs.Clear();
+            _alone.Clear();
+            _looped.Clear();
+            _directions.Clear();
+            _arrows.Clear();
+            _regrouped.Clear();
+            _pendingLocks.Clear();
+            _locking.Clear();
+            _shifts.Clear();
+            _active.Clear();
+            _isActive.Clear();
+            _isGraphChanged = true;
+        }
 
-            // A step each in turn, from where the last tick stopped, until the searches are spent or no job spends any.
-            var searches = SearchesPerTick;
-            var idle = 0;
-            while (searches > 0 && _jobs.Count > 0 && idle < _jobs.Count)
+        // A transfer moved something: every automatic record taking from the construct it delivered into may have something to
+        // move now, as ship B unloading steel at a station tops up ship A waiting there; and every automatic record filling the
+        // construct it took from, whose stock levels counted what was promised out as still held. Woken, each normalizes at most
+        // once a second.
+        void Moved(MoveJob by)
+        {
+            var into = by.ToConstruct;
+            var from = by.FromConstruct;
+            // Never the record's own partner, nor a record between the same two constructs by another pair: the two would wake
+            // each other on every transfer.
+            if (into != null)
             {
-                if (_turn >= _jobs.Count)
-                    _turn = 0;
-                var job = _jobs[_turn];
-                if (!job.IsDone && Step(job, now))
+                foreach (var record in into.Giving)
                 {
-                    searches--;
-                    idle = 0;
-                    // What one job moved changes what the others count: a station serving two ships is counted afresh.
-                    ForgetCounts();
+                    if (record != by.Partner && record.ToConstruct != from && record.IsAutomatic)
+                        record.Wake();
                 }
-                else
-                    idle++;
+            }
 
-                if (job.IsDone)
+            if (from != null)
+            {
+                foreach (var record in from.Taking)
                 {
-                    // Its idle turn no longer counts, as it is gone from the round.
-                    if (idle > 0)
-                        idle--;
-                    Remove(job);
-                    continue;
+                    if (record != by.Partner && record.FromConstruct != into && record.IsAutomatic)
+                        record.Wake();
                 }
-
-                _turn++;
             }
         }
 
-        /// <summary>The moves under way, as text to save with the world; empty if there are none.</summary>
+        // How seldom a construct's records are woken for promises let go there.
+        static readonly TimeSpan FreedGap = TimeSpan.FromSeconds(30);
+
+        /// <inheritdoc />
+        /// <remarks>As a transfer does: what was promised to a full ship is free for the others, within the second.</remarks>
+        public void Freed(MoveJob move)
+        {
+            var from = move.FromConstruct;
+            if (from == null)
+                return;
+            // At most once a sweep period a construct: two full ships at one station would otherwise wake each other without end.
+            var now = Now;
+            if (from.FreedAt != TimeSpan.Zero && now - from.FreedAt < FreedGap)
+                return;
+            from.FreedAt = now;
+            foreach (var other in from.Giving)
+            {
+                if (other != move && other != move.Partner && other.IsAutomatic)
+                    other.Wake();
+            }
+
+            // And the records putting into the construct it was to deliver to, whose requests its promise in held down.
+            if (move.ToConstruct == null)
+                return;
+            foreach (var other in move.ToConstruct.Taking)
+            {
+                if (other != move && other != move.Partner && other.IsAutomatic)
+                    other.Wake();
+            }
+        }
+
+        readonly Dictionary<IMyGridGroupData, Construct> _constructs = new Dictionary<IMyGridGroupData, Construct>();
+        readonly Dictionary<IMyCubeGrid, Construct> _alone = new Dictionary<IMyCubeGrid, Construct>();    // records of grids with no group, closing
+        readonly Action<IMyGridGroupData> _groupReleased;
+        readonly Action<IMyGridGroupData, IMyCubeGrid, IMyGridGroupData> _groupChanged;
+        readonly List<MoveJob> _regrouped = new List<MoveJob>();
+        readonly HashSet<IMyGridGroupData> _docked = new HashSet<IMyGridGroupData>();
+        readonly List<IMyGridGroupData> _unused = new List<IMyGridGroupData>();
+        readonly List<IMyCubeGrid> _gone = new List<IMyCubeGrid>();
+
+        /// <inheritdoc />
+        public Construct ConstructOf(ConnectorBlock connector)
+        {
+            var group = MyAPIGateway.GridGroups.GetGridGroup(GridLinkTypeEnum.Mechanical, connector.Block.CubeGrid);
+            // A grid closing may have no group left: a record of its own, by its grid, kept until the grid goes.
+            if (group == null)
+            {
+                Construct alone;
+                if (!_alone.TryGetValue(connector.Block.CubeGrid, out alone))
+                    _alone[connector.Block.CubeGrid] = alone = new Construct(null);
+                return alone;
+            }
+
+            Construct construct;
+            if (_constructs.TryGetValue(group, out construct))
+                return construct;
+            construct = new Construct(group);
+            _constructs[group] = construct;
+            // The game pools its groups: a group let go may come back as another construct's, so its record goes with it, and
+            // the records on it attach to a new one as they next normalize.
+            group.OnReleased += _groupReleased;
+            // Grids joining or leaving it change which constructs the docked pairs join: the loops are worked out again.
+            group.OnGridAdded += _groupChanged;
+            group.OnGridRemoved += _groupChanged;
+            return construct;
+        }
+
+        void GroupReleased(IMyGridGroupData group)
+        {
+            group.OnReleased -= _groupReleased;
+            group.OnGridAdded -= _groupChanged;
+            group.OnGridRemoved -= _groupChanged;
+            Construct construct;
+            if (_constructs.TryGetValue(group, out construct))
+            {
+                _constructs.Remove(group);
+                // Its records let go of what they promised on it and plan again, on the records of their constructs as now grouped,
+                // so nothing promised on the old record is promised again on the new.
+                _regrouped.Clear();
+                _regrouped.AddRange(construct.Giving);
+                _regrouped.AddRange(construct.Taking);
+                foreach (var record in _regrouped)
+                {
+                    record.Detach();
+                    record.Replan();
+                }
+
+                _regrouped.Clear();
+            }
+
+            _isGraphChanged = true;
+        }
+
+        /// <inheritdoc />
+        public void Regrouped() => _isGraphChanged = true;
+
+        // Records no record uses and no docked pair stands on go, with the game's group they watch; records of grids with no
+        // group go once their grids are gone. On a pair's dropping only.
+        void ForgetUnusedConstructs()
+        {
+            _docked.Clear();
+            foreach (var pair in _pairs.Values)
+            {
+                _docked.Add(MyAPIGateway.GridGroups.GetGridGroup(GridLinkTypeEnum.Mechanical, pair.A.Block.CubeGrid));
+                _docked.Add(MyAPIGateway.GridGroups.GetGridGroup(GridLinkTypeEnum.Mechanical, pair.B.Block.CubeGrid));
+            }
+
+            _unused.Clear();
+            foreach (var construct in _constructs)
+            {
+                if (!construct.Value.IsUsed && !_docked.Contains(construct.Key))
+                    _unused.Add(construct.Key);
+            }
+
+            foreach (var group in _unused)
+            {
+                group.OnReleased -= _groupReleased;
+                group.OnGridAdded -= _groupChanged;
+                group.OnGridRemoved -= _groupChanged;
+                _constructs.Remove(group);
+            }
+
+            _unused.Clear();
+            _docked.Clear();
+            _gone.Clear();
+            foreach (var alone in _alone)
+            {
+                if (alone.Key.MarkedForClose || alone.Key.Closed)
+                    _gone.Add(alone.Key);
+            }
+
+            foreach (var grid in _gone)
+                _alone.Remove(grid);
+            _gone.Clear();
+        }
+
+        bool _isGraphChanged = true;
+        readonly Dictionary<MyDefinitionId, HashSet<Pair>> _looped = new Dictionary<MyDefinitionId, HashSet<Pair>>();
+        readonly List<Arrow> _directions = new List<Arrow>();
+        readonly List<Arrow> _arrows = new List<Arrow>();
+        readonly Stack<int> _search = new Stack<int>();
+        readonly HashSet<int> _seen = new HashSet<int>();
+        readonly List<List<int>> _next = new List<List<int>>();
+
+        /// <inheritdoc />
         /// <remarks>
-        ///     The saved moves not taken up yet are kept in it, so a save as the world loads loses none. Saved text this version
-        ///     could not read, as from a newer one, is kept as it was while no move of this version's is under way.
+        ///     The network is every docked pair items may cross, both ways round, whether or not its records plan anything: each
+        ///     an arrow from its giving connector's construct to the other's, for each type where the two connectors' lists allow
+        ///     it, judged from the lists alone, so a press and a later press back can no more send a type round than an automatic
+        ///     record. A type passes through a construct from the arrow coming in to one going on where the construct both wants
+        ///     it below some stock and gives it above a lower one; one that settles passes nothing on. An arrow on a loop moves
+        ///     nothing of the type: two connectors sending it to each other are the smallest loop. Worked out again for a type only
+        ///     after the network changed: a pair docked, undocked or changing what it lets cross, a setup changed, or a
+        ///     construct's grids regrouped.
         /// </remarks>
+        public bool IsLooped(MoveJob move, MyDefinitionId what)
+        {
+            if (_isGraphChanged)
+            {
+                _isGraphChanged = false;
+                _looped.Clear();
+                ListDirections();
+            }
+
+            HashSet<Pair> looped;
+            if (!_looped.TryGetValue(what, out looped))
+            {
+                looped = Loops(what);
+                _looped[what] = looped;
+            }
+
+            return looped.Contains(new Pair(move.From.Connector.Block.EntityId, move.To.Connector.Block.EntityId));
+        }
+
+        // Every docked direction of what that lies on a loop, by its connectors: one it can reach again by following arrows that
+        // pass the type on.
+        HashSet<Pair> Loops(MyDefinitionId what)
+        {
+            var kind = _kindOf(what);
+            var looped = new HashSet<Pair>();
+            _arrows.Clear();
+            foreach (var direction in _directions)
+            {
+                if (TransferRules.Allows(direction.From.Setup, direction.To.Setup, what, kind))
+                    _arrows.Add(direction);
+            }
+
+            // Which arrows each passes the type on to, worked out once for the type, not at every step of every search.
+            while (_next.Count < _arrows.Count)
+                _next.Add(new List<int>());
+            for (var at = 0; at < _arrows.Count; at++)
+            {
+                _next[at].Clear();
+                for (var to = 0; to < _arrows.Count; to++)
+                {
+                    if (_arrows[to].FromConstruct == _arrows[at].ToConstruct && TransferRules.PassesOn(_arrows[at].To.Setup, _arrows[to].From.Setup, what, kind))
+                        _next[at].Add(to);
+                }
+            }
+
+            for (var start = 0; start < _arrows.Count; start++)
+            {
+                _seen.Clear();
+                _search.Clear();
+                _search.Push(start);
+                var isLooped = false;
+                while (_search.Count > 0 && !isLooped)
+                {
+                    foreach (var next in _next[_search.Pop()])
+                    {
+                        if (next == start)
+                        {
+                            isLooped = true;
+                            break;
+                        }
+
+                        if (_seen.Add(next))
+                            _search.Push(next);
+                    }
+                }
+
+                if (isLooped)
+                    looped.Add(new Pair(_arrows[start].From.Block.EntityId, _arrows[start].To.Block.EntityId));
+            }
+
+            return looped;
+        }
+
+        // Every docked direction an arrow may run along, with its constructs: listed once a network change, each type then
+        // keeping those its lists allow.
+        void ListDirections()
+        {
+            _directions.Clear();
+            foreach (var pair in _pairs.Values)
+            {
+                // The game moves nothing across a trading connector, nor between connectors of one construct: no arrow.
+                if (!pair.IsUsable || pair.A.Block.MarkedForClose || pair.B.Block.MarkedForClose)
+                    continue;
+                var a = ConstructOf(pair.A);
+                var b = ConstructOf(pair.B);
+                _directions.Add(new Arrow(pair.A, pair.B, a, b));
+                _directions.Add(new Arrow(pair.B, pair.A, b, a));
+            }
+        }
+
+        // A direction of a docked pair, with its constructs' records.
+        struct Arrow
+        {
+            public readonly ConnectorBlock From;
+            public readonly ConnectorBlock To;
+            public readonly Construct FromConstruct;
+            public readonly Construct ToConstruct;
+
+            public Arrow(ConnectorBlock from, ConnectorBlock to, Construct fromConstruct, Construct toConstruct)
+            {
+                From = from;
+                To = to;
+                FromConstruct = fromConstruct;
+                ToConstruct = toConstruct;
+            }
+        }
+
+        /// <summary>The presses under way, as text to save with the world; empty if there are none.</summary>
+        /// <remarks>The saved presses not taken up yet are kept in it, so a save as the world loads loses none.</remarks>
         public string Saved()
         {
             var moves = new List<SavedMove>();
-            foreach (var move in _moves.Values)
+            foreach (var pair in _pairs.Values)
             {
-                if (!move.IsDone)
-                    moves.Add(new SavedMove(move.From.Connector.Block.EntityId, move.To.Connector.Block.EntityId, move.IsAutomatic));
+                foreach (var record in new[] { pair.AToB, pair.BToA })
+                {
+                    if (record.IsPressed)
+                        moves.Add(new SavedMove(record.From.Connector.Block.EntityId, record.To.Connector.Block.EntityId));
+                }
             }
 
-            // One taken up already is among the moves under way, and is not saved twice.
-            // Nor one whose docking is over, unlocked since the world loaded.
+            // One taken up already is among the presses under way, and is not saved twice; nor one whose docking is over.
             foreach (var saved in _resumed)
             {
-                MoveJob live;
-                if ((!_moves.TryGetValue(new Pair(saved.From, saved.To), out live) || live.IsDone)
-                    && !_unlockedSinceLoad.Contains(saved.From) && !_unlockedSinceLoad.Contains(saved.To))
+                if (!_unlockedSinceLoad.Contains(saved.From) && !_unlockedSinceLoad.Contains(saved.To))
                     moves.Add(saved);
             }
 
-            _wroteOwn = moves.Count > 0;
-            return moves.Count == 0 ? _unreadable ?? "" : SavedMoves.Write(moves);
+            return moves.Count == 0 ? "" : SavedMoves.Write(moves);
         }
 
-        /// <summary>Notes that the world has saved: saved over by this version's moves, text it could not read is gone, and never comes back.</summary>
-        /// <remarks>Only on a save: the moves are also written as a player joins, which saves nothing.</remarks>
-        public void WorldSaved()
-        {
-            // The save's own writing, which the game asks for just before.
-            if (_wroteOwn)
-                _unreadable = null;
-        }
+        /// <summary>Notes the presses under way as the world saved, from <paramref name="text" />, to take up once the world has loaded.</summary>
+        public void Restore(string text) => SavedMoves.Read(text, _resumed);
 
-        /// <summary>Whether there are moves under way, saved ones still to take up, or saved text this version could not read: what the world's save must keep.</summary>
-        public bool HasMoves => _moves.Count > 0 || _resumed.Count > 0 || _unreadable != null;
-
-        /// <summary>Notes the moves under way as the world saved, from <paramref name="text" />, to take up once the world has loaded.</summary>
-        public void Restore(string text)
-        {
-            var trouble = SavedMoves.Read(text, _resumed);
-            if (trouble.Length == 0)
-                return;
-            _unreadable = text;
-            MyLog.Default.WriteLineAndConsole("SprocketConnector: " + trouble + "; the moves under way as the world saved are not taken up");
-        }
-
-        // Takes up the moves under way as the world saved, once its locks are made again: each whose connectors are locked to
-        // each other plans afresh from what the constructs hold now, and waits for their conveyors to join as on docking. One
-        // whose connectors are not linked yet is tried again on later calls, until the resume window ends.
+        // Takes up the presses under way as the world saved, once their pairs are locked again; one whose connectors are not linked
+        // yet is tried again on later calls, until the resume window ends.
         void Resume(bool isLast)
         {
             for (var i = _resumed.Count - 1; i >= 0; i--)
             {
                 var saved = _resumed[i];
-                // Guarded as a step is: a connector that throws drops its move, not the rest.
+                // Guarded as a step is: a connector that throws drops its press, not the rest.
                 try
                 {
-                    // Unlocked since the world loaded, its saved move belongs to a docking that is over, whatever locks after.
+                    // Unlocked since the world loaded, its press belongs to a docking that is over, whatever locks after.
                     if (_unlockedSinceLoad.Contains(saved.From) || _unlockedSinceLoad.Contains(saved.To))
                     {
                         _resumed.RemoveAt(i);
@@ -376,7 +854,6 @@ namespace SprocketConnector.Moving
                         continue;
                     }
 
-                    // Not found yet, or not linked to each other yet, as the game may do either late on a large world: tried again.
                     var from = ConnectorOf(saved.From);
                     var to = ConnectorOf(saved.To);
                     var isLinked = from != null && to != null && Docked(from) == to && to.Block.OtherConnector == from.Block;
@@ -385,19 +862,14 @@ namespace SprocketConnector.Moving
                     _resumed.RemoveAt(i);
                     if (!isLinked)
                         Dropped(saved, from == null || to == null ? "a connector is gone" : "its connectors are no longer locked to each other");
-                    else if (from.Setup.IsUnreadable || to.Setup.IsUnreadable)
-                        Dropped(saved, "a setup was saved by a newer version");
-                    // An automatic move goes on only while both connectors are still automatic, as one under way would.
-                    else if (saved.IsAutomatic && !(from.Setup.IsAutomatic && to.Setup.IsAutomatic))
-                        Dropped(saved, "a connector is no longer automatic");
-                    else if (!Start(from, to, saved.IsAutomatic))
-                        Dropped(saved, "its lists no longer meet, a connector trades, or the two are one construct now");
+                    else
+                        Press(from, to);
                 }
                 catch (Exception failure)
                 {
                     // By value: it may have been taken off already, before the throw.
                     _resumed.Remove(saved);
-                    MyLog.Default.WriteLineAndConsole("SprocketConnector: a saved move could not be taken up: " + failure);
+                    MyLog.Default.WriteLineAndConsole("SprocketConnector: a saved press could not be taken up: " + failure);
                 }
             }
 
@@ -405,8 +877,18 @@ namespace SprocketConnector.Moving
                 _unlockedSinceLoad.Clear();
         }
 
+        // A press made or taken up between two connectors is the saved one between them, if any: it is not taken up again.
+        void Resumed(long from, long to)
+        {
+            if (_resumed.Count == 0)
+                return;
+            _resumed.RemoveAll(saved => saved.From == from && saved.To == to);
+            if (_resumed.Count == 0)
+                _unlockedSinceLoad.Clear();
+        }
+
         static void Dropped(SavedMove saved, string why) =>
-            MyLog.Default.WriteLineAndConsole($"SprocketConnector: the move from connector {saved.From} to {saved.To}, under way as the world saved, is not taken up: {why}");
+            MyLog.Default.WriteLineAndConsole($"SprocketConnector: the press from connector {saved.From} to {saved.To}, under way as the world saved, is not taken up: {why}");
 
         // The connector with this entity id, its setup read; null if there is none.
         static ConnectorBlock ConnectorOf(long id)
@@ -416,35 +898,6 @@ namespace SprocketConnector.Moving
                 return null;
             var connector = ConnectorBlock.Of(entity as Sandbox.ModAPI.IMyTerminalBlock);
             return connector != null && !connector.Block.MarkedForClose && connector.ReadStorage() ? connector : null;
-        }
-
-        // A step that throws ends its job, logged, rather than taking the server down with it every tick.
-        static bool Step(IJob job, TimeSpan now)
-        {
-            try
-            {
-                return job.Step(now);
-            }
-            catch (Exception failure)
-            {
-                MyLog.Default.WriteLineAndConsole("SprocketConnector: a move failed and was stopped: " + failure);
-                job.Fail();
-                return false;
-            }
-        }
-
-        // Guarded as a step is: a throw ends the move, logged, rather than taking the server down every tick.
-        static bool IsStillDocked(MoveJob move)
-        {
-            try
-            {
-                return move.IsStillDocked();
-            }
-            catch (Exception failure)
-            {
-                MyLog.Default.WriteLineAndConsole("SprocketConnector: a move failed and was stopped: " + failure);
-                return false;
-            }
         }
 
         // Guarded as a step is: a connector that throws is taken as not docked, and its lock note runs out.
@@ -461,84 +914,6 @@ namespace SprocketConnector.Moving
             }
         }
 
-        void Remove(IJob job)
-        {
-            _jobs.Remove(job);
-            var move = job as MoveJob;
-            if (move == null)
-                return;
-            var key = new Pair(move.From.Connector.Block.EntityId, move.To.Connector.Block.EntityId);
-            MoveJob listed;
-            if (_moves.TryGetValue(key, out listed) && listed == move)
-                _moves.Remove(key);
-        }
-
-        void ForgetCounts()
-        {
-            // Keep clear counts nothing: only the moves.
-            foreach (var job in _moves.Values)
-                job.ForgetCounts();
-        }
-
-        // Locks noted over the last ticks: once both connectors see each other, an exchange both ways if both are automatic.
-        void StartExchanges()
-        {
-            if (_locking.Count == 0)
-                return;
-            _locked.Clear();
-            _locked.AddRange(_locking.Keys);
-            foreach (var connector in _locked)
-            {
-                var other = connector.Block.MarkedForClose ? null : Docked(connector);
-                if (other != null && other.Block.OtherConnector == connector.Block)
-                {
-                    _locking.Remove(connector);
-                    _locking.Remove(other);
-                    var isRestored = _restored.Remove(connector) | _restored.Remove(other);
-                    // The second connector's lock event may come ticks after the first: one exchange a docking.
-                    if (_exchanged.Add(Pair.Either(connector.Block.EntityId, other.Block.EntityId)) && !isRestored && connector.Setup.IsAutomatic && other.Setup.IsAutomatic)
-                    {
-                        // Guarded as a step is: Start reads the trading setting and the grid groups.
-                        try
-                        {
-                            Start(connector, other, true);
-                            Start(other, connector, true);
-                        }
-                        catch (Exception failure)
-                        {
-                            MyLog.Default.WriteLineAndConsole("SprocketConnector: an exchange could not start: " + failure);
-                        }
-                    }
-
-                    continue;
-                }
-
-                // Taken off already, as the partner of one matched before it this tick.
-                int ticks;
-                if (!_locking.TryGetValue(connector, out ticks))
-                    continue;
-                var left = ticks - 1;
-                if (left <= 0 || connector.Block.MarkedForClose)
-                {
-                    _locking.Remove(connector);
-                    _restored.Remove(connector);
-                }
-                else
-                    _locking[connector] = left;
-            }
-
-            _locked.Clear();
-        }
-
-        PairCache CacheOf(ConnectorBlock a, ConnectorBlock b)
-        {
-            var key = Pair.Either(a.Block.EntityId, b.Block.EntityId);
-            PairCache cache;
-            if (!_caches.TryGetValue(key, out cache))
-                _caches[key] = cache = new PairCache();
-            return cache;
-        }
-
         ItemKind KindOf(MyDefinitionId what)
         {
             ItemKind kind;
@@ -550,8 +925,8 @@ namespace SprocketConnector.Moving
         // A faction's standing changes who may take from whom, with no grid event.
         void FactionsChanged(MyFactionStateChange change, long fromFaction, long toFaction, long playerId, long senderId)
         {
-            foreach (var cache in _caches.Values)
-                cache.Forget();
+            foreach (var pair in _pairs.Values)
+                pair.Cache.Forget();
             foreach (var job in _keepClear.Values)
                 job.Forget();
         }
@@ -572,7 +947,6 @@ namespace SprocketConnector.Moving
             // The pair either way round, for what belongs to both directions.
             public static Pair Either(long a, long b) => a < b ? new Pair(a, b) : new Pair(b, a);
 
-            public bool Has(long id) => _first == id || _second == id;
             public bool Equals(Pair other) => _first == other._first && _second == other._second;
             public override bool Equals(object other) => other is Pair && Equals((Pair)other);
             public override int GetHashCode() => _first.GetHashCode() * 397 ^ _second.GetHashCode();

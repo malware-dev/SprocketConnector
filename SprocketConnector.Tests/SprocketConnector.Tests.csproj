@@ -26,9 +26,24 @@
         </PackageReference>
     </ItemGroup>
 
+    <!--
+        The game's protobuf model, which the game installs as it starts and the tests have to install themselves, to send
+        stored forms through the game's serialization (as Sprocket's simulator does). The package references only the
+        attributes and the serializer.
+    -->
+    <Target Name="ReferenceTheGamesProtobufModel" AfterTargets="SpaceEngineers">
+        <ItemGroup>
+            <Reference Include="ProtoBuf.Net">
+                <HintPath>$(SpaceEngineersBinPath)\ProtoBuf.Net.dll</HintPath>
+                <Private>true</Private>
+            </Reference>
+        </ItemGroup>
+    </Target>
+
     <ItemGroup>
-        <Compile Include="..\SprocketConnector\Setup\ConnectorSetup.cs;..\SprocketConnector\Setup\TransferList.cs;..\SprocketConnector\Setup\TransferEntry.cs;..\SprocketConnector\Setup\EntryLimit.cs;..\SprocketConnector\Setup\ItemKind.cs;..\SprocketConnector\Setup\ItemKinds.cs;..\SprocketConnector\Setup\SetupSwitch.cs"
+        <Compile Include="..\SprocketConnector\Setup\ConnectorSetup.cs;..\SprocketConnector\Setup\TransferList.cs;..\SprocketConnector\Setup\TransferEntry.cs;..\SprocketConnector\Setup\EntryLimit.cs;..\SprocketConnector\Setup\ItemKind.cs;..\SprocketConnector\Setup\ItemKinds.cs;..\SprocketConnector\Setup\SetupSwitch.cs;..\SprocketConnector\Setup\StoredSetup.cs;..\SprocketConnector\Setup\StoredList.cs;..\SprocketConnector\Setup\StoredEntry.cs;..\SprocketConnector\Setup\GroupNames.cs"
                  Link="Setup\%(Filename)%(Extension)" />
-        <Compile Include="..\SprocketConnector\Moving\TransferRules.cs;..\SprocketConnector\Moving\SavedMoves.cs" Link="Moving\%(Filename)%(Extension)" />
+        <Compile Include="..\SprocketConnector\Moving\TransferRules.cs;..\SprocketConnector\Moving\SavedMoves.cs;..\SprocketConnector\Moving\SavedMove.cs;..\SprocketConnector\Moving\StoredMoves.cs;..\SprocketConnector\Moving\Rota.cs;..\SprocketConnector\Moving\Shift.cs" Link="Moving\%(Filename)%(Extension)" />
+        <Compile Include="..\SprocketConnector\GameBinary.cs" Link="%(Filename)%(Extension)" />
     </ItemGroup>
 </Project>

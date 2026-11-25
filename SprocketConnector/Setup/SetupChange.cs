@@ -2,13 +2,13 @@ using Mal.MdkModMixin.Network;
 
 namespace SprocketConnector.Setup
 {
-    /// <summary>A connector's setup as it stands after a change, sent by a player to the server and by the server to the players.</summary>
+    /// <summary>A connector's setup, sent by a player to the server as its screen closes, and by the server to the players as the connector stores it.</summary>
     public struct SetupChange
     {
         /// <summary>The connector block, by entity id.</summary>
         public long Connector;
 
-        /// <summary>The setup, as <see cref="ConnectorSetup.Write" /> writes it.</summary>
+        /// <summary>The setup, a <see cref="StoredSetup" /> as <see cref="GameBinary.Pack{T}" /> packs it.</summary>
         public string Setup;
 
         /// <summary>Returns how many bytes <paramref name="change" /> takes on the wire.</summary>

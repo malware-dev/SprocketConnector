@@ -60,14 +60,23 @@ namespace SprocketConnector.Shots
             var catalog = Catalog();
 
             var workspace = new Workspace();
-            new SetupWindow(workspace, catalog, "Connector setup - Dock 3", Setup(), delegate { });
+            new SetupWindow(workspace, catalog, "Connector setup - Dock 3", Setup(), View("Default", 1), delegate { }, delegate { });
             Save(Path.Combine(folder, "setup.png"), content, workspace);
+
+            // The setup group, shared and with its list open, to judge how it reads.
+            workspace = new Workspace();
+            new SetupWindow(workspace, catalog, "Connector setup - Dock 3", Setup(), View("Docks", 4), delegate { }, delegate { });
+            Save(Path.Combine(folder, "setup-group.png"), content, workspace);
+            workspace = new Workspace();
+            var grouped = new SetupWindow(workspace, catalog, "Connector setup - Dock 3", Setup(), View("Default", 1), delegate { }, delegate { });
+            grouped.OpenGroups();
+            Save(Path.Combine(folder, "setup-group-open.png"), content, workspace);
 
             var allExcept = Setup();
             allExcept.Offers.IsAllExcept = true;
             allExcept.Offers.Entries.RemoveAll(entry => entry.Limit == EntryLimit.Total);
             workspace = new Workspace();
-            new SetupWindow(workspace, catalog, "Connector setup - Dock 3", allExcept, delegate { });
+            new SetupWindow(workspace, catalog, "Connector setup - Dock 3", allExcept, View("Default", 1), delegate { }, delegate { });
             Save(Path.Combine(folder, "setup-all-except.png"), content, workspace);
 
             // Every kind held whole, to judge the kinds' marks side by side.
@@ -75,7 +84,7 @@ namespace SprocketConnector.Shots
             foreach (ItemKind kind in Enum.GetValues(typeof(ItemKind)))
                 kinds.Offers.Add(new TransferEntry { Kind = kind });
             workspace = new Workspace();
-            new SetupWindow(workspace, catalog, "Connector setup - Dock 3", kinds, delegate { });
+            new SetupWindow(workspace, catalog, "Connector setup - Dock 3", kinds, View("Default", 1), delegate { }, delegate { });
             Save(Path.Combine(folder, "setup-kinds.png"), content, workspace);
 
             workspace = new Workspace();
@@ -102,6 +111,19 @@ namespace SprocketConnector.Shots
 
             Save(Path.Combine(folder, "picker-replace.png"), content, workspace);
         }
+
+        // A view of Station Alpha's groups, with the connector in name, shared by members.
+        static SetupView View(string name, int members) => new SetupView
+        {
+            Group = name,
+            Construct = "Station Alpha",
+            Groups = new List<GroupView>
+            {
+                new GroupView { Name = "Default", Members = name == "Default" ? members : 3 },
+                new GroupView { Name = "Docks", Members = name == "Docks" ? members : 4 },
+                new GroupView { Name = "Hangar", Members = 2 }
+            }
+        };
 
         // Presses the box of each row naming one of names, as a player's clicks would: the picker keeps its rows to itself.
         static void Tick(ItemPicker picker, params string[] names)

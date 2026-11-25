@@ -117,9 +117,9 @@ namespace SprocketConnector.Moving
             if (other == null)
                 return;
             if (direction == MoveDirection.Push)
-                _jobs.Start(connector, other);
+                _jobs.Press(connector, other);
             else
-                _jobs.Start(other, connector);
+                _jobs.Press(other, connector);
         }
 
         // A press runs in a toolbar, timer or network handler, where a throw would take the game down: it is logged instead.

@@ -53,12 +53,12 @@ namespace SprocketConnector.GameTests
                 stationConnector.Connect();
                 dynamic connector = connectorType.GetMethod("Of", BindingFlags.Public | BindingFlags.Static).Invoke(null, new object[] { stationConnector });
                 connector.ReadStorage();
-                connector.Setup.Read("1\n" + Offers);
+                SetupNotation.Apply((object)connector, Offers);
                 yield return GameTestTime.PerSecond;
 
                 // The screen as the terminal button opens it, once the server lets it: here, the screen itself, below the hold.
                 var session = sessionType.GetProperty("Instance").GetValue(null);
-                sessionType.GetMethod("ShowSetup", BindingFlags.NonPublic | BindingFlags.Instance).Invoke(session, new object[] { connector, null });
+                sessionType.GetMethod("ShowSetup", BindingFlags.NonPublic | BindingFlags.Instance).Invoke(session, new object[] { connector, null, null });
                 yield return GameTestTime.PerSecond;
 
                 // Close beside the docked pair, from a little above and along the ship, so a connector's yellow frame shows at the

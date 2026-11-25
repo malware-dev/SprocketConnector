@@ -102,11 +102,9 @@ namespace SprocketConnector.Moving
         ///     <paramref name="from" />, its construct holding <paramref name="heldFrom" />, to one set up as
         ///     <paramref name="to" />, its construct holding <paramref name="heldTo" />, before what fits is known.
         /// </summary>
-        /// <remarks>A counted item moves in whole units; nothing moves from or to a setup this version cannot read.</remarks>
+        /// <remarks>A counted item moves in whole units.</remarks>
         public static double Amount(ConnectorSetup from, ConnectorSetup to, MyDefinitionId what, ItemKind kind, double heldFrom, double heldTo)
         {
-            if (from.IsUnreadable || to.IsUnreadable)
-                return 0;
             var amount = Math.Min(Offered(from.Offers, what, kind, heldFrom), Wanted(to.Requests, what, kind, heldTo));
             if (ItemKinds.IsCounted(kind))
                 amount = Math.Floor(amount);
@@ -125,9 +123,17 @@ namespace SprocketConnector.Moving
         public static bool MovesBothWays(ConnectorSetup a, ConnectorSetup b, MyDefinitionId what, ItemKind kind) =>
             Allows(a, b, what, kind) && Allows(b, a, what, kind) && GivesAndWants(a, what, kind) && GivesAndWants(b, what, kind);
 
-        // Whether the lists ever let what go from one to the other: offered from as much as can be held, wanted from none.
-        static bool Allows(ConnectorSetup from, ConnectorSetup to, MyDefinitionId what, ItemKind kind) =>
+        /// <summary>Returns true if the lists ever let <paramref name="what" /> go from a connector set up as <paramref name="from" /> to one set up as <paramref name="to" />: offered from as much as can be held, wanted from none.</summary>
+        public static bool Allows(ConnectorSetup from, ConnectorSetup to, MyDefinitionId what, ItemKind kind) =>
             Amount(from, to, what, kind, double.MaxValue, 0) > 0;
+
+        /// <summary>
+        ///     Returns true if a construct passes <paramref name="what" /> on, in by a connector set up as <paramref name="arriving" />
+        ///     and out by one set up as <paramref name="leaving" />: some stock exists at which it both wants it in and gives it out.
+        /// </summary>
+        /// <remarks>One connector both ways is the stage 3 rule: a side that gives only above the stock it wants below settles there.</remarks>
+        public static bool PassesOn(ConnectorSetup arriving, ConnectorSetup leaving, MyDefinitionId what, ItemKind kind) =>
+            GivesAbove(leaving.Offers, what, kind) < WantsBelow(arriving.Requests, what, kind);
 
         // Whether some stock exists at which the setup both offers what and requests it: it offers above a hold back (none
         // for All) and requests below a stock level (none for All).

@@ -150,10 +150,10 @@ namespace SprocketConnector.GameTests
                 for (var waited = 0; waited < 20 && Amount(shipCargo, Steel) < 450; waited++)
                     yield return GameTestTime.PerSecond;
                 yield return 2 * GameTestTime.PerSecond;
-                string left = Connector(stationConnector).Setup.Write();
-                _report.Check("a total counts down and goes", Amount(shipCargo, Steel) == 450 && Amount(stationCargo, Steel) == stationHeld - 50 && !left.Contains("SteelPlate"),
+                int left = SetupNotation.CountEntries(Connector(stationConnector).Setup);
+                _report.Check("a total counts down and goes", Amount(shipCargo, Steel) == 450 && Amount(stationCargo, Steel) == stationHeld - 50 && left == 0,
                     $"the ship holds {Amount(shipCargo, Steel)} steel plates and the station {Amount(stationCargo, Steel)}; 450 and {stationHeld - 50} were expected, "
-                    + $"and the station's setup is now \"{left.Replace("\n", " | ")}\"");
+                    + $"and the station's setup holds {left} entries, none expected");
             }
             finally
             {
@@ -204,12 +204,12 @@ namespace SprocketConnector.GameTests
         // The mod's part of the connector block.
         dynamic Connector(IMyShipConnector block) => _connectorType.GetMethod("Of", BindingFlags.Public | BindingFlags.Static).Invoke(null, new object[] { block });
 
-        // The connector's setup, as its saved text after the format version.
+        // The connector's setup, in the test notation.
         void SetUp(IMyShipConnector block, string text)
         {
             var connector = Connector(block);
             connector.ReadStorage();
-            connector.Setup.Read("1\n" + text);
+            SetupNotation.Apply((object)connector, text);
         }
     }
 }

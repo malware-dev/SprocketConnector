@@ -77,8 +77,11 @@ player sets it higher; the thumbnail is shot at that default.
   empty only-these list moves nothing, the same as no setup; an empty all-except list moves everything. Entries keep
   their limits in both modes, but each mode offers only the choices that make sense in it: only-these has All, the stock level and Total; all-except has None and the stock level, never a total
   (Mal: a total makes no sense for "except"). Switching to all-except turns a total entry into None.
-- The picker lists every item the game marks Public, Enabled and CanSpawnFromScreen, and every gas: those flags drop
-  only what is no real inventory item (trees, retired items). Nothing is left out by type (Mal: they are all valid).
+- The picker lists every item the game marks Public, Enabled and CanSpawnFromScreen, and every gas a public tank block
+  stores: those flags drop only what is no real inventory item (trees, retired items). Nothing is left out by type (Mal:
+  they are all valid). The game defines gases no block stores, such as water (Mal, 2026-11-25: "There is no water
+  storage in the game"), so a gas is listed only where some tank's stored gas is it, a modded tank's included. The list is the game's, not the
+  construct's; filtering by the blocks on the construct is a fair question, parked (Mal, 2026-11-25: "not _now_").
 - Each entry is one line: the item's own icon and name, a drop-down for its limit, its amount where it has one, and a
   remove button (Mal, 2026-11-20: never several controls per limit).
 - Row actions and window chrome carry Maltek Symbols marks, not words: "d" removes an entry, "x" closes the setup window, as Sprocket's windows close (Mal, 2026-11-21). A dialog's own answers keep their words: the picker's "Add (n)" and "Cancel". So the mod requires the Maltek Symbols mod and,
@@ -228,6 +231,139 @@ Moving uses the game's conveyor check (Mal: "Of course it must"), cached and upd
 - Every item transfer runs the game's check (gases are set on the tank, outside it, and get their own check in
   stage 5), so a stale cache never moves what it should not: it decides only what is worth trying and in what order.
 
+## Agreed with Mal 2026-11-24 evening, built the same night, not yet run in the game (overrides the sections below where they disagree)
+
+- **One record per docking.** Each direction of a locked pair has its record for exactly as long as the pair is
+  locked (made on lock, or as the load window ends for pairs restored on load; dropped on unlock). Mal: even Automatic
+  off has a record, "the record says 'want nuthin', give nuthin''". Automatic off, trading or an unreadable setup
+  means it plans nothing and is off the timetable; a press runs it one round. Only an error makes it rest (10 s, then
+  a minute). Gone: `KeepOpen`'s opening, the 10-second wait after an end, the separate failure records, and the
+  stage 3 rule that restored links start nothing. As built: `Moving/DockedPair.cs` holds a locked pair's two records
+  (`MoveJob`) and its cache, made by `MoveJobs.Dock` and dropped by `MoveJobs.Drop`; trading and the two becoming one
+  construct are looked at on the pair's own shift, once in 100 ticks (`MoveJobs.Check`), and at once on the next tick
+  when a record finds the pair no longer linked. Only presses are saved with the world (`SavedMove` is two ids); a
+  pair's automatic records come back with it.
+- **A timetable as Sprocket's `Rota`** (`..\Sprocket\src\Sprocket.Host.SpaceEngineers\Framework\Running\Rota.cs`),
+  written here as the mod's own code: the mod must run without Sprocket (Mal). A tick visits only what is due: idle
+  records once at their sweep, woken ones a second after their last plan, moving ones every tick sharing the 10
+  transfers, trading checked per pair once in 100 ticks. No pass over every record on any tick. As built:
+  `Moving/Rota.cs` and `Moving/Shift.cs` (unit tested, `RotaTests`); every job (`IJob`) says when it is next due
+  (`DueAt`), a tick steps only the active ones, and one not due goes back on the timetable, or off it until woken.
+  Keep clear runs on it too.
+- **Stock levels.** What a construct has promised out counts as its own until it leaves; what is promised in counts
+  as held. A transfer out of a construct nudges the moves putting into it (at most once a second each), as a delivery
+  into one nudges the moves taking from it. The same for every construct; the mod never knows station from ship.
+- **Storage: the game's own systems** (Mal: "We don't write our own parser unless it's actually necessary"). Setups
+  and saved moves are protobuf through `MyAPIGateway.Utilities.SerializeToBinary`, base64 in storage, the same bytes
+  on the network; the text formats and parsers go (as built: `GameBinary`, `Setup/StoredSetup.cs` and its list and
+  entry, `Moving/StoredMoves.cs`; tests describe setups in a notation of their own, `SetupNotation`, in each test project). Start clean: old text is not read (no backwards compatibility
+  before a real release). The server still bounds what clients send (200 entries a list, unknown ids dropped).
+- **Bad setups.** The window is where the rules live; a saved setup is not for editing by hand, and one that breaks
+  the rules only has to not crash ("it's your own fault"). No error marks for it.
+- **Setup groups.** Connectors on a construct share setups by group. Every connector starts in "Default". A group's
+  setup is kept in one connector of it, its hero, as Sprocket keeps a program in one programmable block; the others
+  hold none. The hero lost, the setup moves to another connector of the group. A split leaves each part a copy of
+  each group with connectors on it. A join keeps groups as they are, identical ones becoming one; the smaller
+  construct's differing Default is renamed after that construct's name as it was (its largest grid's), numbered
+  "(2)", "(3)" only on a clash. Names are trimmed and case-insensitive ("  default" is Default); the first spelling
+  shows. A group with no connectors is gone. Typing a new name starts the group as a copy of the setup the connector
+  had; picking an existing group shows its setup, asking first if the draft was edited. No renaming for now. A total
+  counts down once for the group; one player at a time holds the group's setup. In the window: "Setup group" with
+  Lumel's ComboBox (1.0.0-beta.8) above the tabs, and a grey line "Shared by {count} connectors on {construct}" or
+  "Used by this connector only" (Mal: "This can work"). The game's block groups were considered and dropped: a
+  connector can be in several, made for other reasons. Keep clear and Automatic stay per connector (Mal: "1 Per
+  connector, yes"); a group shares only the lists.
+  As built: the server alone sorts groups (`Setup/SetupGroups.cs`, `SetupGroup.cs`, `GroupNames.cs`), on the tick after a
+  connector comes or goes or the game regroups a construct holding one; on the server `ConnectorBlock.Setup` is the
+  group's lists, one object, so a total counts down once (game test `OpenExchangeGameTest.RunSharedTotal`). Each
+  connector stores its group, its switches and, only as hero, the lists (`ConnectorBlock.ToStored`); the server tells
+  every player each connector's storage as it changes (`SetupSync.Tell`), so a blueprint made on any machine keeps the
+  lists. The player opening a screen is sent a `SetupView` first: its group with its lists, the names and member counts
+  of the construct's other groups (left out where they would not fit a message), and the construct's name. Nothing can
+  be lost unshown (Mal, 2026-11-24: "NOTHING can be lost unshown"): a name typed or picked is asked of the server
+  (`GroupLookup`), which answers with the group's lists, holding it for that player too, or that the name is new, or
+  that another player has it open; the window takes the group only on that answer, asking first where the lists were
+  edited. The server keeps lists sent back only for a group whose lists it showed that player, or a new one, and
+  otherwise says the changes were not kept. Holds are per group (`SetupHolds.IsHeldBeside`), a group looked up
+  counting as held. A connector's lists set before its first sorting, or read from a save, are taken by a group made
+  empty for it. A group looked up is let go as the screen names another. Known limit: the terminal does not show the
+  group yet.
+
+## Exchanges: normalize first, transfer later (agreed and built 2026-11-24; replaces the jobs below)
+
+As built: everything is per construct, as the source of every move is a construct (Mal, 2026-11-24: "I thought it
+would be obvious that it would be per-construct since the _source_ is the construct"). Each construct a move touches
+has one record (`Construct`, keyed by the game's mechanical grid group, dropped as the game lets the group go): its
+counts, shared by every move on it until a move changes it, and running totals of what is promised out of it and into
+it, kept by each move as its promises change, so a lookup is one read however many ships dock. Each direction of a
+docked connector pair is still a `MoveJob`, its two directions partners.
+
+The loop rule (Mal, 2026-11-24, "Who's to say the connection is by just two connectors?"): constructs dock in chains,
+hubs and rings, and by several connector pairs at once. For each type, every docked connector pair, both ways round,
+whether or not a move is open on it (so a press and a later press back count as much as an exchange), is an arrow from
+its giving construct to the other, where its two connectors' lists allow the type, judged from the lists alone; a type passes through a
+construct from an arrow in to an arrow out where the construct both wants it below some stock and gives it above a
+lower one (`TransferRules.PassesOn`). An arrow on a loop moves nothing of the type; two constructs sending it to each
+other are the smallest loop, which is the stage 3 both-ways rule (`MovesBothWays`, kept for that case). Worked out per
+type only after the network changed (`MoveJobs.IsLooped`). Judged from counts instead, an open exchange let a type go
+one way on one sweep and back on the next (review, 2026-11-24). The game test `OpenExchangeGameTest.RunLoop` docks a
+ship by two pairs whose lists would send steel round: none moves, and iron, on no loop, does; with the rule switched
+off, 500 plates went round.
+
+What others will put into a construct counts as held for its stock levels; what it has promised out still counts as its
+own until it leaves, so a promise out that fails never leaves it above a stock level (review, 2026-11-24): refilling
+what left waits for its sweep. A resting move lets go of its promises. A
+transfer that moved something wakes every open automatic move taking from the construct it delivered into
+(`MoveJobs.Delivered`, from the construct's record), not its own partner; a move busy moving is not stopped by it, but
+normalizes again once its plan is done. A press on an
+open exchange makes it the player's until carried out: it rests and retries while docked, and Automatic going off does
+not end it. Docking is checked once a second, not every tick, and a pair ended by it forgets its refusals; each
+transfer also checks the pair is still locked to each other, two constructs, with setups this version reads.
+Every locked pair is kept in a list until it unlocks, and once a second (`MoveJobs.KeepOpen`) every direction of a
+pair with both connectors Automatic that has no open move opens: one with nothing to move as it docked, one a press,
+trading, a failure or Automatic going off ended, and links the game makes again as a world loads, once its load window
+is over. That changes the stage 3 rule that restored links start no exchange: with exchanges open while docked, a pair
+docked when the world saved is open after loading too (2026-11-24, for Mal to confirm). A type with nowhere to go
+lets go of its promise at once, so one full ship never keeps others from a station's stock. A direction whose move
+failed opens again only after 10 seconds, then a minute, and a pair with a setup this version cannot read stays closed. Any
+end waits 10 seconds before its direction opens again, so an end that would recur at once costs little. Known limit:
+a setup or trading change, or a docking elsewhere, that makes or breaks a loop reaches other open moves only as they next normalize, within
+the 30-second sweep.
+The game test `OpenExchangeGameTest` docks a welder ship at an empty station, then a cargo ship elsewhere on it, and the
+welder ship gets its plates with no press. Not built yet: the game test measuring many docked pairs. Its findings
+will decide three costs a review flagged for many docked ships: each direction keeps its own listing of a station and
+relists it about once a minute even when idle; a change to the network clears every type's loops, worked out again in one
+step; and promises let go by a move that has rested once wake no one, leaving others to their sweep.
+
+Mal, 2026-11-24: one exchange, not two jobs: "Normalize request: What goes to A, what goes to B? Run transfers." Where
+this and the stage 3 notes below disagree (two jobs a docking, the both-ways rule, topping up on docking only), this
+section holds.
+
+- **One exchange a docked pair**, both directions, while the pair stays locked and both are Automatic. A press of Push
+  or Pull is an exchange in one direction only, and the two directions meeting are normalized the same way.
+- **Normalize.** For each item type, from both sides' lists and counts, decide its direction and amount. A count is
+  what a construct holds less what other open exchanges have reserved on it, so a station serving two ships promises
+  its spare once. Where both directions would move a type, nothing moves (for now; netting the difference, and
+  balancing "all" against "all", are parked: Mal, "it feels like a trap since storage will likely differ"). Judged from
+  the lists, as the both-ways rule below, so a type never reverses while docked and nothing bounces.
+- **Reserve.** What the plan takes out of and puts into each construct is booked per exchange, and counts against
+  every later normalizing, until the exchange's plan is done, it undocks, or it fails.
+- **Transfer, with a fallback.** Before each transfer the live count is taken again, and the least of what is left of
+  the plan, what is there beyond others' reservations, and what fits moves. Players, drills, assemblers and other mods
+  take and move items regardless (Mal: "there must be a failover"), so what cannot move is let go from the
+  reservation, not chased. Totals count down only by what moved.
+- **Open while docked** (Mal, 2026-11-24, replacing "tops up on docking only"): a done exchange stays open, idle, and is
+  normalized again when it may have something to move: at once, at most once a second, when the mod delivers into its
+  construct (ship B unloading steel at a station tops up ship A waiting for it); and on a slow sweep, every 30 seconds
+  for each open exchange, for what arrives any other way. Not on inventory events, which assemblers and refineries
+  raise without end.
+- **Performance** (Mal: "we must be _oh_ so careful with this, because inventory movement is notoriously performance
+  heavy"): an idle open exchange costs nothing between its triggers; normalizing counts both constructs in one pass and
+  searches no conveyors; a construct is counted once a tick however many exchanges share it; triggers are bundled per
+  exchange; sweeps are spread over the ticks, each exchange at its own offset; counting passes and transfers share one
+  budget, 10 a tick; amounts below the noise floor never start a transfer. A game test with many docked pairs measures
+  the time spent a tick before this counts as done.
+
 ## Push and pull (agreed 2026-11-21)
 
 - **Automatic** (Mal, 2026-11-21: "this is all intended to be fully automatic"): the mod itself runs one exchange
@@ -348,11 +484,10 @@ Moving uses the game's conveyor check (Mal: "Of course it must"), cached and upd
 Toolbars over the network, as Sprocket has proved in the game (sprocket-main, 2026-11-24): a ship's toolbar (cockpit,
 control seat, remote control) runs an action only on the pressing player's machine and sends nothing, so the mod's own
 message is needed, and the server must check the sender may use the block, as it does; a button panel pressed by a
-client and a sensor run it on the server. Not proved by Sprocket: timer blocks and event controllers (expected server),
-a seat another player occupies, a slot acting on a docked grid's block, and a listen host.
+client and a sensor run it on the server. Toolbars are toolbars (Mal, 2026-11-25): they work the same for every block,
+so what Sprocket proved holds here, with nothing more to check per block.
 
-To check in the game before stage 3 counts as done: those toolbar cases Sprocket has not proved, with a joined run
-once the Workshop item allows it; how long the conveyor rebuild after a lock
+To check in the game before stage 3 counts as done: how long the conveyor rebuild after a lock
 takes; that a player with access only to A cannot drain an enemy B; and that a world saved with a move under way, as
 a pressed one resting on a full hold, takes it up again on loading, on a dedicated server too, and sends no player the
 carrier.
