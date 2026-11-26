@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using Lumel.Input;
 using Lumel.Screens;
@@ -71,7 +72,9 @@ namespace SprocketConnector
             if (NetworkChannel.Network.IsServer)
             {
                 Groups = new SetupGroups();
-                Jobs = new MoveJobs();
+                var settings = new MovingSettings();
+                settings.Load();
+                Jobs = new MoveJobs(settings.MillisecondsPerTick);
             }
 
             Sync = new SetupSync(_channel, _holds, Groups);
@@ -181,10 +184,20 @@ namespace SprocketConnector
         {
             if (Jobs == null)
                 return;
+            // Timed for the performance game test, which proves the moving's cost by it: two reads of the clock a tick.
+            var counts = Jobs.Counts;
+            var started = Stopwatch.GetTimestamp();
             // Sorted first, so the moves of this tick move by the groups as they now are.
             Groups.Update();
+            var sorted = Stopwatch.GetTimestamp();
             Jobs.Update();
+            var moved = Stopwatch.GetTimestamp();
             Sync.Update();
+            var ended = Stopwatch.GetTimestamp();
+            counts.GroupsTicks += sorted - started;
+            counts.LongestGroupsTicks = Math.Max(counts.LongestGroupsTicks, sorted - started);
+            counts.SyncTicks += ended - moved;
+            counts.Timed(ended - started);
             // Removed from the world, as by a cleanup tool, it is made again: the game saves a removed one no more.
             if (_carrier != null && _carrier.IsGone)
             {

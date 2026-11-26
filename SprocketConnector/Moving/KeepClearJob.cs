@@ -17,15 +17,17 @@ namespace SprocketConnector.Moving
         readonly PairCache _cache = new PairCache();
         readonly Func<MyDefinitionId, ItemKind> _kindOf;
         readonly Action<IJob> _due;
+        readonly WorkCounts _work;
         bool _isReady;
         int _listedUnder;
         TimeSpan _sleepsUntil;
         TimeSpan _waitsUntil;    // as the world loads, until its conveyors are joined
 
-        /// <summary>Initializes the job for <paramref name="connector" />, telling <paramref name="due" /> each time it has work sooner than it last said.</summary>
-        public KeepClearJob(ConnectorBlock connector, Func<MyDefinitionId, ItemKind> kindOf, Action<IJob> due)
+        /// <summary>Initializes the job for <paramref name="connector" />, telling <paramref name="due" /> each time it has work sooner than it last said, listing from <paramref name="walks" /> and noting its costly steps in <paramref name="counts" />.</summary>
+        public KeepClearJob(ConnectorBlock connector, Func<MyDefinitionId, ItemKind> kindOf, Action<IJob> due, ConstructWalks walks, WorkCounts counts)
         {
-            Side = new ConstructSide(connector);
+            Side = new ConstructSide(connector, walks, counts);
+            _work = counts;
             _kindOf = kindOf;
             _due = due;
         }
@@ -148,6 +150,7 @@ namespace SprocketConnector.Moving
                     if (ConstructSide.IsGone(target) || _cache.IsRefused(inventory, target, what, now) || !target.CanItemsBeAdded(unit, what))
                         continue;
                     var before = (double)inventory.GetItemAmount(what);
+                    _work.Transfers++;
                     inventory.TransferItemTo(target, index, checkConnection: true);
                     // The game moves what part fits, and the target had room for a unit: nothing moved is the conveyor check refusing.
                     if (before - (double)inventory.GetItemAmount(what) <= 0)

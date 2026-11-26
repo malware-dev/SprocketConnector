@@ -82,8 +82,8 @@ namespace SprocketConnector.Moving
         {
             _pair = pair;
             _cache = pair.Cache;
-            From = new ConstructSide(from);
-            To = new ConstructSide(to);
+            From = new ConstructSide(from, network.Walks, network.Counts);
+            To = new ConstructSide(to, network.Walks, network.Counts);
             _network = network;
             _kindOf = kindOf;
             _counted = counted;
@@ -544,6 +544,7 @@ namespace SprocketConnector.Moving
                 return false;
             }
 
+            _network.Counts.Plans++;
             _wokenWhileBusy = false;
             _stuck.Clear();
             _needsPlan = false;
@@ -585,7 +586,8 @@ namespace SprocketConnector.Moving
             }
 
             // Each construct counts every type in one pass, shared by every record on it until a transfer changes what it holds.
-            foreach (var what in _fromConstruct.HeldTypes())
+            var held = _fromConstruct.HeldTypes();
+            foreach (var what in held)
             {
                 var amount = Amount(what);
                 if (amount >= Floor(what) && !_network.IsLooped(this, what)
@@ -649,10 +651,19 @@ namespace SprocketConnector.Moving
                     // Less than the game can move, through rounding: nothing to try, and no refusal to learn.
                     if ((double)tried <= 0)
                         continue;
+                    var counts = _network.Counts;
+                    counts.Transfers++;
+                    var started = System.Diagnostics.Stopwatch.GetTimestamp();
                     source.TransferItemTo(target, index, amount: tried, checkConnection: true);
+                    var took = System.Diagnostics.Stopwatch.GetTimestamp() - started;
+                    counts.TransferTicks += took;
+                    counts.LongestTransferTicks = Math.Max(counts.LongestTransferTicks, took);
                     var moved = before - (double)source.GetItemAmount(what);
-                    _fromConstruct.ForgetCounts();
-                    _toConstruct.ForgetCounts();
+                    // The counts change by what moved, not made again: a count is a pass over every inventory of a construct,
+                    // which at a large base costs more than the transfers of a tick together (performance game test,
+                    // 2026-11-26). What others move is seen as the counts are made again, each tick.
+                    _fromConstruct.Moved(what, -moved);
+                    _toConstruct.Moved(what, moved);
                     if (moved > 0)
                     {
                         // What is left of the promise; below what is worth moving, it is kept no more.
@@ -691,13 +702,6 @@ namespace SprocketConnector.Moving
             }
 
             return -1;
-        }
-
-        /// <summary>Forgets this tick's counts, so the next transfer sees what others moved meanwhile.</summary>
-        public void ForgetCounts()
-        {
-            _fromConstruct?.ForgetCounts();
-            _toConstruct?.ForgetCounts();
         }
     }
 }

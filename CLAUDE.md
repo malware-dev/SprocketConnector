@@ -330,10 +330,23 @@ end waits 10 seconds before its direction opens again, so an end that would recu
 a setup or trading change, or a docking elsewhere, that makes or breaks a loop reaches other open moves only as they next normalize, within
 the 30-second sweep.
 The game test `OpenExchangeGameTest` docks a welder ship at an empty station, then a cargo ship elsewhere on it, and the
-welder ship gets its plates with no press. Not built yet: the game test measuring many docked pairs. Its findings
-will decide three costs a review flagged for many docked ships: each direction keeps its own listing of a station and
-relists it about once a minute even when idle; a change to the network clears every type's loops, worked out again in one
-step; and promises let go by a move that has rested once wake no one, leaving others to their sweep.
+welder ship gets its plates with no press. The game test measuring many docked pairs is `PerformanceGameTest`, a run of
+its own (`-Only performance`): the worst case Mal asked for (2026-11-26: "an unnaturally large base"), 40 ships at one
+base whose 1600 small cargo containers hold 11200 stacks of 57 item types, docking at once, idle a minute, all pressed
+at once, and undocking. The mod counts its costly steps and times its update and their parts (`Moving/WorkCounts.cs`,
+`MoveJobs.Counts`); the test reports them per phase and checks that idle records move nothing, plan only at their
+sweeps and are visited only when due, and that moving averages at most 2 ms a tick. First run (2026-11-26): 11 ms a
+tick while moving, 64 ms at most, as every transfer had the base counted again (1800 passes of about 1 ms in 2 s) and
+ten conveyor searches a tick cost 0.6 ms each, the game's own. Now counts change by what moved and last a second, walks
+over a construct's blocks are shared within a tick (`ConstructWalks`), and the tick's work stops after 1 ms: moving
+averages 1.3 to 1.5 ms a tick, 5 ms at most once warm (one search of the game's can take 5 ms), idle 0.1 ms; the 40
+ships are served in about 15 s instead of 2. The first moving of a session has one step of 30 to 40 ms, its
+code's first run: one ship docked first at a small station of its own took it all (27 ms), and 10 ships docking after
+it peaked at 4.7 ms a tick, against 33 ms without it (2026-11-26). Its slowest parts were the mod's planning (10 ms) and
+listing (7 ms), and the game's first conveyor search and transfer (5 ms each). Warming the code as the world loads was offered and declined (Mal: "No
+we'll risk it"). Of the three costs a review flagged, loops (2 searches) and the network (1 listing)
+cost nothing measurable; each direction still lists its station once a sweep (306 listings a minute idle, 0.6 ms each,
+spread out).
 
 Mal, 2026-11-24: one exchange, not two jobs: "Normalize request: What goes to A, what goes to B? Run transfers." Where
 this and the stage 3 notes below disagree (two jobs a docking, the both-ways rule, topping up on docking only), this
@@ -348,7 +361,8 @@ section holds.
   the lists, as the both-ways rule below, so a type never reverses while docked and nothing bounces.
 - **Reserve.** What the plan takes out of and puts into each construct is booked per exchange, and counts against
   every later normalizing, until the exchange's plan is done, it undocks, or it fails.
-- **Transfer, with a fallback.** Before each transfer the live count is taken again, and the least of what is left of
+- **Transfer, with a fallback.** Before each transfer the count is taken again (as built, 2026-11-26: a count lasts a
+  second, changed meanwhile by what the mod moves; the transfer reads the live stack), and the least of what is left of
   the plan, what is there beyond others' reservations, and what fits moves. Players, drills, assemblers and other mods
   take and move items regardless (Mal: "there must be a failover"), so what cannot move is let go from the
   reservation, not chased. Totals count down only by what moved.
@@ -359,10 +373,13 @@ section holds.
   raise without end.
 - **Performance** (Mal: "we must be _oh_ so careful with this, because inventory movement is notoriously performance
   heavy"): an idle open exchange costs nothing between its triggers; normalizing counts both constructs in one pass and
-  searches no conveyors; a construct is counted once a tick however many exchanges share it; triggers are bundled per
-  exchange; sweeps are spread over the ticks, each exchange at its own offset; counting passes and transfers share one
-  budget, 10 a tick; amounts below the noise floor never start a transfer. A game test with many docked pairs measures
-  the time spent a tick before this counts as done.
+  searches no conveyors; a construct is counted once a second however many exchanges share it (once a tick before the
+  performance test); triggers are bundled per exchange; sweeps are spread over the ticks, each exchange at its own
+  offset; counting passes and transfers share one budget, 10 a tick and 1 ms of it after the first step; amounts below the noise floor never start a transfer. Measured by
+  `PerformanceGameTest`, above. Server admins may change the 1 ms (Mal, 2026-11-26: "we could - and should - allow
+  server admins to adjust that setting"): `ConnectorExchange.ini` in the mod's storage of the world, `[Moving]`
+  `millisecondsPerTick`, 0.1 to 16, read on the server as the world loads and written there with its default where
+  missing (`Moving/MovingSettings.cs`). Persisted, never to change: the file's name, section and key.
 
 ## Push and pull (agreed 2026-11-21)
 

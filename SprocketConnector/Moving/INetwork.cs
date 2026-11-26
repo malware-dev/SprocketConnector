@@ -23,5 +23,11 @@ namespace SprocketConnector.Moving
 
         /// <summary>Notes that a record of <paramref name="pair" /> found it no longer locked as it was, so the pair looks at itself at once.</summary>
         void Unlinked(DockedPair pair);
+
+        /// <summary>The running counts of the work's costly steps.</summary>
+        WorkCounts Counts { get; }
+
+        /// <summary>The walks over constructs' blocks made this tick, which listings share.</summary>
+        ConstructWalks Walks { get; }
     }
 }

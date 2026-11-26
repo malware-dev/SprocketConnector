@@ -1,9 +1,7 @@
 using System.Collections.Generic;
-using Sandbox.Game.Entities;
 using Sandbox.ModAPI;
 using VRage.Game;
 using VRage.Game.ModAPI;
-using VRage.ModAPI;
 using VRageMath;
 
 namespace SprocketConnector.Moving
@@ -25,12 +23,20 @@ namespace SprocketConnector.Moving
         readonly List<KeyValuePair<double, IMyInventory>> _other = new List<KeyValuePair<double, IMyInventory>>();
         readonly Dictionary<MyDefinitionId, double> _counts = new Dictionary<MyDefinitionId, double>();
         readonly List<MyDefinitionId> _held = new List<MyDefinitionId>();
+        readonly WorkCounts _work;
+        readonly ConstructWalks _walks;
         bool _hasCountedAll;
+        int _countedAt;
 
-        /// <summary>Initializes the side of <paramref name="connector" />; its inventories are listed by <see cref="Refresh" />.</summary>
-        public ConstructSide(ConnectorBlock connector)
+        /// <summary>
+        ///     Initializes the side of <paramref name="connector" />, listed from <paramref name="walks" /> and noting its listings
+        ///     and counts in <paramref name="counts" />; its inventories are listed by <see cref="Refresh" />.
+        /// </summary>
+        public ConstructSide(ConnectorBlock connector, ConstructWalks walks, WorkCounts counts)
         {
             Connector = connector;
+            _walks = walks;
+            _work = counts;
         }
 
         /// <summary>The connector this side is seen from.</summary>
@@ -54,47 +60,28 @@ namespace SprocketConnector.Moving
         /// <summary>Lists the construct's grids and inventories again, as they are now.</summary>
         public void Refresh()
         {
+            _work.Listings++;
+            var started = System.Diagnostics.Stopwatch.GetTimestamp();
             _grids.Clear();
             _sorters.Clear();
             _connectors.Clear();
             _takeFrom.Clear();
             _putInto.Clear();
             ForgetCounts();
-            MyAPIGateway.GridGroups.GetGroup(Connector.Block.CubeGrid, GridLinkTypeEnum.Mechanical, _grids);
+            var walk = _walks.Of(Connector.Block.CubeGrid);
+            _grids.AddRange(walk.Grids);
+            _sorters.AddRange(walk.Sorters);
+            _connectors.AddRange(walk.Connectors);
 
             var origin = Connector.Block.GetPosition();
             var cargo = _cargo;
             var other = _other;
             cargo.Clear();
             other.Clear();
-            foreach (var grid in _grids)
-            {
-                var cubeGrid = grid as MyCubeGrid;
-                if (cubeGrid == null)
-                    continue;
-                foreach (var block in cubeGrid.GetFatBlocks())
-                {
-                    if (block.MarkedForClose)
-                        continue;
-                    var sorter = block as IMyConveyorSorter;
-                    if (sorter != null)
-                        _sorters.Add(sorter);
-                    var connector = block as IMyShipConnector;
-                    if (connector != null)
-                        _connectors.Add(connector);
-                    var entity = (IMyEntity)block;
-                    if (!entity.HasInventory)
-                        continue;
-                    var distance = Vector3D.DistanceSquared(origin, entity.GetPosition());
-                    var tier = block is IMyCargoContainer ? cargo : other;
-                    for (var i = 0; i < entity.InventoryCount; i++)
-                    {
-                        var inventory = entity.GetInventory(i);
-                        if (inventory != null)
-                            tier.Add(new KeyValuePair<double, IMyInventory>(distance, inventory));
-                    }
-                }
-            }
+            foreach (var found in walk.Cargo)
+                cargo.Add(new KeyValuePair<double, IMyInventory>(Vector3D.DistanceSquared(origin, found.Key), found.Value));
+            foreach (var found in walk.Other)
+                other.Add(new KeyValuePair<double, IMyInventory>(Vector3D.DistanceSquared(origin, found.Key), found.Value));
 
             cargo.Sort((a, b) => a.Key.CompareTo(b.Key));
             other.Sort((a, b) => a.Key.CompareTo(b.Key));
@@ -110,6 +97,8 @@ namespace SprocketConnector.Moving
                 if (Receives(entry.Value))
                     _putInto.Add(entry.Value);
             }
+
+            _work.ListingTicks += System.Diagnostics.Stopwatch.GetTimestamp() - started;
         }
 
         /// <summary>Returns true if the block holding <paramref name="inventory" /> is closing or closed, as when ground down.</summary>
@@ -133,6 +122,8 @@ namespace SprocketConnector.Moving
         public double Count(MyDefinitionId what)
         {
             double count;
+            if (IsCountOld())
+                ForgetCounts();
             if (_counts.TryGetValue(what, out count))
                 return count;
             // Counted all at once, and not among them: none held. Otherwise every type is counted in one pass, the one way of
@@ -153,6 +144,8 @@ namespace SprocketConnector.Moving
         /// <summary>Counts every type the construct holds in one pass over its inventories, rather than a pass a type, as a plan needs them all.</summary>
         public void CountAll()
         {
+            _work.CountPasses++;
+            var started = System.Diagnostics.Stopwatch.GetTimestamp();
             _counts.Clear();
             foreach (var inventory in _takeFrom)
             {
@@ -173,16 +166,34 @@ namespace SprocketConnector.Moving
             _held.Clear();
             _held.AddRange(_counts.Keys);
             _hasCountedAll = true;
+            _countedAt = MyAPIGateway.Session.GameplayFrameCounter;
+            _work.CountTicks += System.Diagnostics.Stopwatch.GetTimestamp() - started;
         }
 
         /// <summary>Counts every type, where the counts were forgotten since.</summary>
         public void CountIfNeeded()
         {
-            if (!_hasCountedAll)
+            if (!_hasCountedAll || IsCountOld())
                 CountAll();
         }
 
-        /// <summary>Forgets the counts, so they are made again from the inventories: each tick, and after a move.</summary>
+        /// <summary>Changes the count of <paramref name="what" /> by <paramref name="change" />, where the counts are made, as a transfer the mod made changed it.</summary>
+        public void Moved(MyDefinitionId what, double change)
+        {
+            if (!_hasCountedAll)
+                return;
+            double count;
+            if (!_counts.TryGetValue(what, out count))
+                _held.Add(what);
+            _counts[what] = System.Math.Max(0, count + change);
+        }
+
+        // Counts last a second, as a count is a pass over every inventory of the construct, which at a large base costs about a
+        // millisecond (performance game test, 2026-11-26). Meanwhile a transfer the mod makes changes them by what moved, and
+        // each transfer reads the live stack it takes from; what others move is seen within the second.
+        bool IsCountOld() => _hasCountedAll && MyAPIGateway.Session.GameplayFrameCounter - _countedAt >= 60;
+
+        /// <summary>Forgets the counts, so they are made again from the inventories as the construct next counts.</summary>
         public void ForgetCounts()
         {
             _counts.Clear();

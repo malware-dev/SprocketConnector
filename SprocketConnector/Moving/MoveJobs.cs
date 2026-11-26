@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using Sandbox.ModAPI;
 using SprocketConnector.Setup;
 using VRage.Game;
@@ -18,6 +19,7 @@ namespace SprocketConnector.Moving
     {
         /// <summary>How many searches of the conveyor network the work may cost a tick, all together.</summary>
         public const int SearchesPerTick = 10;
+
 
         // How many ticks a lock is given for the game to set up both connectors' links to each other.
         const int LockTicks = 60;
@@ -56,9 +58,13 @@ namespace SprocketConnector.Moving
         bool _hasPressed;
         bool _watchesFactions;
 
-        /// <summary>Initializes the work; on the server only.</summary>
-        public MoveJobs()
+        readonly double _millisecondsPerTick;
+
+        /// <summary>Initializes the work, which may take <paramref name="millisecondsPerTick" /> of a tick after its first step; on the server only.</summary>
+        public MoveJobs(double millisecondsPerTick)
         {
+            _millisecondsPerTick = millisecondsPerTick;
+            Walks = new ConstructWalks(Counts);
             _kindOf = KindOf;
             _due = Due;
             _moved = Moved;
@@ -79,6 +85,12 @@ namespace SprocketConnector.Moving
                     construct.Regrouped();
             };
         }
+
+        /// <inheritdoc />
+        public WorkCounts Counts { get; } = new WorkCounts();
+
+        /// <inheritdoc />
+        public ConstructWalks Walks { get; }
 
         /// <summary>Raised as a transfer counts down a connector's totals, so every player is told.</summary>
         public event Action<ConnectorBlock> Counted;
@@ -156,16 +168,15 @@ namespace SprocketConnector.Moving
             if (_active.Count == 0)
                 return;
             var now = Now;
-            // Only the work stepped this tick counts, so only its counts are made afresh.
-            foreach (var job in _active)
-                (job as MoveJob)?.ForgetCounts();
-
-            // A step each in turn, from where the last tick stopped, until the searches are spent or no job spends any. Work not
-            // due now goes back on the timetable.
+            // A step each in turn, from where the last tick stopped, until the searches or the tick's time are spent or no job
+            // spends any. Work not due now goes back on the timetable.
             var searches = SearchesPerTick;
             var idle = 0;
-            while (searches > 0 && _active.Count > 0 && idle < _active.Count)
+            var until = Stopwatch.GetTimestamp() + (long)(_millisecondsPerTick * Stopwatch.Frequency / 1000);
+            var isFirst = true;
+            while (searches > 0 && _active.Count > 0 && idle < _active.Count && (isFirst || Stopwatch.GetTimestamp() < until))
             {
+                isFirst = false;
                 if (_turn >= _active.Count)
                     _turn = 0;
                 var job = _active[_turn];
@@ -193,8 +204,10 @@ namespace SprocketConnector.Moving
         }
 
         // A step that throws has its job rest, logged, rather than taking the server down with it every tick.
-        static bool Step(IJob job, TimeSpan now)
+        bool Step(IJob job, TimeSpan now)
         {
+            Counts.Steps++;
+            var started = Stopwatch.GetTimestamp();
             try
             {
                 return job.Step(now);
@@ -204,6 +217,10 @@ namespace SprocketConnector.Moving
                 MyLog.Default.WriteLineAndConsole("SprocketConnector: a move failed and rests: " + failure);
                 job.Fail(now);
                 return false;
+            }
+            finally
+            {
+                Counts.LongestStepTicks = Math.Max(Counts.LongestStepTicks, Stopwatch.GetTimestamp() - started);
             }
         }
 
@@ -461,7 +478,7 @@ namespace SprocketConnector.Moving
                 return;
             }
 
-            job = new KeepClearJob(connector, _kindOf, _due);
+            job = new KeepClearJob(connector, _kindOf, _due, Walks, Counts);
             // As the world loads its conveyors are not joined yet, and every move would be refused for a minute: it waits first.
             if (_ticks < LoadTicks)
                 job.WaitUntil(Now + TimeSpan.FromSeconds(5));
@@ -708,12 +725,14 @@ namespace SprocketConnector.Moving
             {
                 _isGraphChanged = false;
                 _looped.Clear();
+                Counts.NetworkListings++;
                 ListDirections();
             }
 
             HashSet<Pair> looped;
             if (!_looped.TryGetValue(what, out looped))
             {
+                Counts.LoopSearches++;
                 looped = Loops(what);
                 _looped[what] = looped;
             }

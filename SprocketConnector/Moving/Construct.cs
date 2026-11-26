@@ -130,8 +130,8 @@ namespace SprocketConnector.Moving
             return _lister.HeldTypes;
         }
 
-        /// <summary>Forgets the counts, after a move changed what the construct holds.</summary>
-        public void ForgetCounts() => _lister?.ForgetCounts();
+        /// <summary>Changes the construct's count of <paramref name="what" /> by <paramref name="change" />, as a transfer the mod made changed it.</summary>
+        public void Moved(MyDefinitionId what, double change) => _lister?.Moved(what, change);
 
         /// <summary>Returns how much of <paramref name="what" /> moves have promised to take out of the construct and not taken yet.</summary>
         public double Out(MyDefinitionId what)

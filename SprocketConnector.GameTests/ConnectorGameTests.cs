@@ -22,6 +22,15 @@ namespace SprocketConnector.GameTests
                 yield break;
             }
 
+            // The worst case's costs, only when asked for: a run of its own, minutes long.
+            if (GameTestRun.Variable("ONLY") == "performance")
+            {
+                var performance = new PerformanceGameTest(run.Report).Run();
+                while (performance.MoveNext())
+                    yield return performance.Current;
+                yield break;
+            }
+
             var saved = new SavedMoveGameTest(run.Report);
             if (run.Phase == "reload")
             {
