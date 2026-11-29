@@ -224,6 +224,8 @@ namespace SprocketConnector.Moving
             finally
             {
                 Counts.LongestStepTicks = Math.Max(Counts.LongestStepTicks, Stopwatch.GetTimestamp() - started);
+                // Only a step, or the few changes that look for themselves, can start or stop a record exchanging.
+                (job as MoveJob)?.LookExchanging();
             }
         }
 
@@ -243,6 +245,9 @@ namespace SprocketConnector.Moving
             Check(pair);
             Register(pair.AToB);
             Register(pair.BToA);
+            // Links the game makes again as the world loads are no docking.
+            if (!pair.IsDropped && _ticks >= LoadTicks)
+                PairDocked?.Invoke(pair);
             return pair;
         }
 
@@ -250,8 +255,41 @@ namespace SprocketConnector.Moving
         {
             // Each record sweeps at its own offset, so idle records never all count in one tick.
             _sweepSpread = (_sweepSpread + 7) % (SweepSpreadSeconds * 10);
-            return new MoveJob(pair, from, to, this, _kindOf, _counted, _moved, _due, TimeSpan.FromSeconds(_sweepSpread / 10.0), notBefore);
+            var record = new MoveJob(pair, from, to, this, _kindOf, _counted, _moved, _due, TimeSpan.FromSeconds(_sweepSpread / 10.0), notBefore);
+            record.Exchanged += done => Exchanged?.Invoke(done);
+            record.ExchangingChanged += PairExchanging;
+            return record;
         }
+
+        /// <summary>Raised as a connector starts or stops exchanging, in either direction of its pair.</summary>
+        public event Action<ConnectorBlock> ExchangingChanged;
+
+        // A connector exchanges while either direction of its pair does; an unlocked pair's connectors no longer do.
+        void PairExchanging(MoveJob record)
+        {
+            var pair = record.Pair;
+            var isExchanging = !pair.IsDropped && ((pair.AToB?.IsExchanging ?? false) || (pair.BToA?.IsExchanging ?? false));
+            SetExchanging(pair.A, isExchanging);
+            SetExchanging(pair.B, isExchanging);
+        }
+
+        void SetExchanging(ConnectorBlock connector, bool isExchanging)
+        {
+            if (connector.IsExchanging == isExchanging)
+                return;
+            connector.IsExchanging = isExchanging;
+            ExchangingChanged?.Invoke(connector);
+        }
+
+        /// <summary>Raised as two connectors lock and their pair is made; not for links the game makes again as the world loads.</summary>
+        public event Action<DockedPair> PairDocked;
+
+        /// <summary>Raised as a pair unlocks and its records are let go.</summary>
+        public event Action<DockedPair> PairUndocked;
+
+        /// <summary>Raised as a direction of a pair has moved what its plan held, having moved something.</summary>
+        public event Action<MoveJob> Exchanged;
+
 
         // The pair's own look, once in a hundred ticks: dropped once unlocked, and its records planned again as trading or one
         // construct changes, which raise nothing a mod sees.
@@ -308,6 +346,7 @@ namespace SprocketConnector.Moving
             pair.Cache.Close();
             _isGraphChanged = true;
             ForgetUnusedConstructs();
+            PairUndocked?.Invoke(pair);
         }
 
         // The pair's record of the direction from from to to, or null where the two are not a pair.
@@ -320,23 +359,25 @@ namespace SprocketConnector.Moving
         }
 
         /// <summary>Carries out a press: what <paramref name="from" />'s offers and <paramref name="to" />'s requests allow moves from the construct of the one to the other's, whatever Automatic says.</summary>
-        /// <returns>Whether the two are a locked pair, whose record now carries the press out.</returns>
-        public bool Press(ConnectorBlock from, ConnectorBlock to)
+        /// <returns>The record now carrying the press out, or null where the two are not a locked pair.</returns>
+        public MoveJob Press(ConnectorBlock from, ConnectorBlock to)
         {
             var record = RecordOf(from, to);
             if (record == null)
             {
                 // Locked but not matched yet, as a press in the second after docking: the pair is made now.
                 if (Docked(from) != to || to.Block.OtherConnector != from.Block)
-                    return false;
+                    return null;
                 Dock(from, to, TimeSpan.Zero);
                 record = RecordOf(from, to);
+                if (record == null)
+                    return null;
             }
 
             record.Press();
             _hasPressed = true;
             Resumed(from.Block.EntityId, to.Block.EntityId);
-            return true;
+            return record;
         }
 
         /// <summary>Notes that <paramref name="connector" /> has locked or unlocked; a lock makes the pair's records once both connectors see each other.</summary>

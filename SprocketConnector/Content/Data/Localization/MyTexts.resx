@@ -345,4 +345,136 @@ Add anyway?</value>
     <value>The setup screen could not open. The game's log says why.</value>
     <comment>Shown when the setup screen fails to open, as over a broken item definition from another mod.</comment>
   </data>
+  <data name="SprocketConnector.Sprocket.Group" xml:space="preserve">
+    <value>Connector Exchange</value>
+    <comment>Sprocket: the heading the connector's members stand under.</comment>
+  </data>
+  <data name="SprocketConnector.Sprocket.DockedConstruct" xml:space="preserve">
+    <value>docked construct</value>
+    <comment>Sprocket: name of the value holding the docked construct's name, lowercase as it reads mid-sentence.</comment>
+  </data>
+  <data name="SprocketConnector.Sprocket.DockedConstructTip" xml:space="preserve">
+    <value>The name of the construct docked to this connector, empty when nothing is docked.</value>
+    <comment>Sprocket: tooltip.</comment>
+  </data>
+  <data name="SprocketConnector.Sprocket.Automatic" xml:space="preserve">
+    <value>automatic</value>
+    <comment>Sprocket: name of the Automatic setting, lowercase.</comment>
+  </data>
+  <data name="SprocketConnector.Sprocket.AutomaticTip" xml:space="preserve">
+    <value>Whether this connector exchanges by itself while docked. Both connectors must have it on.</value>
+    <comment>Sprocket: tooltip.</comment>
+  </data>
+  <data name="SprocketConnector.Sprocket.AutomaticOn" xml:space="preserve">
+    <value>exchanges automatically</value>
+    <comment>Sprocket: the Automatic setting read as on, after the connector's name.</comment>
+  </data>
+  <data name="SprocketConnector.Sprocket.AutomaticOff" xml:space="preserve">
+    <value>exchanges only when pressed</value>
+    <comment>Sprocket: the Automatic setting read as off, after the connector's name.</comment>
+  </data>
+  <data name="SprocketConnector.Sprocket.KeepClear" xml:space="preserve">
+    <value>keep clear</value>
+    <comment>Sprocket: name of the Keep clear setting, lowercase.</comment>
+  </data>
+  <data name="SprocketConnector.Sprocket.KeepClearTip" xml:space="preserve">
+    <value>Whether whatever lands in this connector is moved on into its construct.</value>
+    <comment>Sprocket: tooltip.</comment>
+  </data>
+  <data name="SprocketConnector.Sprocket.KeepClearOn" xml:space="preserve">
+    <value>keeps clear</value>
+    <comment>Sprocket: the Keep clear setting read as on, after the connector's name.</comment>
+  </data>
+  <data name="SprocketConnector.Sprocket.KeepClearOff" xml:space="preserve">
+    <value>does not keep clear</value>
+    <comment>Sprocket: the Keep clear setting read as off, after the connector's name.</comment>
+  </data>
+  <data name="SprocketConnector.Sprocket.SetupGroup" xml:space="preserve">
+    <value>setup group</value>
+    <comment>Sprocket: name of the value holding the connector's setup group, lowercase.</comment>
+  </data>
+  <data name="SprocketConnector.Sprocket.SetupGroupTip" xml:space="preserve">
+    <value>The setup group whose offers and requests this connector uses.</value>
+    <comment>Sprocket: tooltip.</comment>
+  </data>
+  <data name="SprocketConnector.Sprocket.Exchanging" xml:space="preserve">
+    <value>exchanging</value>
+    <comment>Sprocket: name of the value saying whether anything is moving across the connector, lowercase.</comment>
+  </data>
+  <data name="SprocketConnector.Sprocket.ExchangingTip" xml:space="preserve">
+    <value>Whether items or gas are moving across this connector right now.</value>
+    <comment>Sprocket: tooltip.</comment>
+  </data>
+  <data name="SprocketConnector.Sprocket.ExchangingOn" xml:space="preserve">
+    <value>is exchanging</value>
+    <comment>Sprocket: read as on, after the connector's name.</comment>
+  </data>
+  <data name="SprocketConnector.Sprocket.ExchangingOff" xml:space="preserve">
+    <value>is not exchanging</value>
+    <comment>Sprocket: read as off, after the connector's name.</comment>
+  </data>
+  <data name="SprocketConnector.Sprocket.Push" xml:space="preserve">
+    <value>push</value>
+    <comment>Sprocket: name of the Push action, lowercase.</comment>
+  </data>
+  <data name="SprocketConnector.Sprocket.PushTip" xml:space="preserve">
+    <value>Sends what this connector offers and the docked one requests, and finishes once everything that can go has gone.</value>
+    <comment>Sprocket: tooltip.</comment>
+  </data>
+  <data name="SprocketConnector.Sprocket.Pull" xml:space="preserve">
+    <value>pull</value>
+    <comment>Sprocket: name of the Pull action, lowercase.</comment>
+  </data>
+  <data name="SprocketConnector.Sprocket.PullTip" xml:space="preserve">
+    <value>Takes what the docked connector offers and this one requests, and finishes once everything that can come has come.</value>
+    <comment>Sprocket: tooltip.</comment>
+  </data>
+  <data name="SprocketConnector.Sprocket.Docked" xml:space="preserve">
+    <value>docks</value>
+    <comment>Sprocket: name of the signal raised as the connector locks to another, lowercase.</comment>
+  </data>
+  <data name="SprocketConnector.Sprocket.DockedTip" xml:space="preserve">
+    <value>The connector locks to another.</value>
+    <comment>Sprocket: tooltip.</comment>
+  </data>
+  <data name="SprocketConnector.Sprocket.UndockedSignal" xml:space="preserve">
+    <value>undocks</value>
+    <comment>Sprocket: name of the signal raised as the connector unlocks, lowercase.</comment>
+  </data>
+  <data name="SprocketConnector.Sprocket.UndockedSignalTip" xml:space="preserve">
+    <value>The connector unlocks from the one it was docked to.</value>
+    <comment>Sprocket: tooltip.</comment>
+  </data>
+  <data name="SprocketConnector.Sprocket.ExchangeDone" xml:space="preserve">
+    <value>finishes an exchange</value>
+    <comment>Sprocket: name of the signal raised as a move across the connector finishes, lowercase.</comment>
+  </data>
+  <data name="SprocketConnector.Sprocket.ExchangeDoneTip" xml:space="preserve">
+    <value>Items or gas have moved across the connector, and nothing more is left to move for now.</value>
+    <comment>Sprocket: tooltip.</comment>
+  </data>
+  <data name="SprocketConnector.Sprocket.NotDocked" xml:space="preserve">
+    <value>is not docked to another connector.</value>
+    <comment>Sprocket: failure, after the connector's name.</comment>
+  </data>
+  <data name="SprocketConnector.Sprocket.Undocked" xml:space="preserve">
+    <value>was undocked before everything had moved.</value>
+    <comment>Sprocket: failure, after the connector's name.</comment>
+  </data>
+  <data name="SprocketConnector.Sprocket.Trading" xml:space="preserve">
+    <value>trades, and nothing crosses a trading connector.</value>
+    <comment>Sprocket: failure, after the connector's name; either connector of the pair may be the one trading.</comment>
+  </data>
+  <data name="SprocketConnector.Sprocket.NothingListed" xml:space="preserve">
+    <value>has nothing to move: the sending connector offers nothing, or the receiving one requests nothing.</value>
+    <comment>Sprocket: failure, after the connector's name.</comment>
+  </data>
+  <data name="SprocketConnector.Sprocket.StoppedElsewhere" xml:space="preserve">
+    <value>was stopped by another program.</value>
+    <comment>Sprocket: warning, after the connector's name.</comment>
+  </data>
+  <data name="SprocketConnector.Sprocket.Resting" xml:space="preserve">
+    <value>Nothing can move right now: the other side is full, or refuses what is left. Trying again.</value>
+    <comment>Sprocket: shown while a push or pull waits.</comment>
+  </data>
 </root>

@@ -48,6 +48,12 @@ namespace SprocketConnector
         /// <summary>Whether the connector exchanges by itself while locked; on unless turned off.</summary>
         public bool IsAutomatic = true;
 
+        /// <summary>Whether items or gas are moving across the connector: worked out on the server, and told to every player.</summary>
+        public bool IsExchanging;
+
+        /// <summary>The construct docked to the connector, on every machine; null before the block's first update.</summary>
+        public DockedConstruct Docked { get; private set; }
+
         /// <summary>The setup's view last sent by the server for the setup screen; null before.</summary>
         public SetupView View;
 
@@ -99,6 +105,9 @@ namespace SprocketConnector
         {
             ConnectorSession.Instance?.AddControls();
             ReadStorage();
+            Docked = new DockedConstruct(Block);
+            Block.IsConnectedChanged += ForgetDocked;
+            ConnectorSession.Instance?.Exchanging?.Ask(this);
             // The server does the moving: it hears the connector lock and items land in it.
             if (!MyAPIGateway.Session.IsServer || (Block.CubeGrid as MyCubeGrid)?.Projector != null)
                 return;
@@ -114,6 +123,9 @@ namespace SprocketConnector
         }
 
         void LockChanged(IMyShipConnector connector) => ConnectorSession.Instance?.Jobs?.LockChanged(this);
+
+        // Locked or unlocked, the construct is another, watched afresh on the next read.
+        void ForgetDocked(IMyShipConnector connector) => Docked?.Forget();
 
         // The game raises no ContentsAdded for items a mod adds (seen in the game test, 2026-11-22), so any change wakes the job,
         // which finds nothing to do where items only left. Under Collect all the job rests and looks again, so turning it
@@ -157,6 +169,12 @@ namespace SprocketConnector
                 Block.IsConnectedChanged -= LockChanged;
                 if (_inventory != null)
                     _inventory.ContentsChanged -= ItemsChanged;
+            }
+
+            if (Docked != null)
+            {
+                Block.IsConnectedChanged -= ForgetDocked;
+                Docked.Forget();
             }
 
             ConnectorSession.Instance?.ConnectorClosed(this);

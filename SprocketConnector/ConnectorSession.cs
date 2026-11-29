@@ -9,6 +9,7 @@ using Lumel.Windows;
 using Mal.MdkModMixin.Network;
 using Sandbox.ModAPI;
 using Sandbox.ModAPI.Interfaces.Terminal;
+using SprocketConnector.Automation;
 using SprocketConnector.Moving;
 using SprocketConnector.Setup;
 using SprocketConnector.SetupScreen;
@@ -59,7 +60,14 @@ namespace SprocketConnector
         /// <summary>The setup groups; on the server only, null elsewhere.</summary>
         public SetupGroups Groups { get; private set; }
 
+        /// <summary>The connector's Push and Pull, pressed here or asked of the server.</summary>
+        public MoveActions Actions => _actions;
+
+        /// <summary>Tells every player which connectors are exchanging.</summary>
+        public ExchangingSync Exchanging { get; private set; }
+
         MoveActions _actions;
+        SprocketSupport _sprocket;
         Carrier _carrier;    // on the server, once the world has had a move under way
         bool _carrierFailed;
 
@@ -67,7 +75,7 @@ namespace SprocketConnector
         public override void LoadData()
         {
             Instance = this;
-            _channel = MoveActions.Carry(SetupHolds.Carry(SetupSync.Carry(NetworkChannel.Create(GetType())))).Build();
+            _channel = ExchangingSync.Carry(MoveActions.Carry(SetupHolds.Carry(SetupSync.Carry(NetworkChannel.Create(GetType()))))).Build();
             _holds = new SetupHolds(_channel, id => _open.ContainsKey(id));
             if (NetworkChannel.Network.IsServer)
             {
@@ -79,8 +87,12 @@ namespace SprocketConnector
 
             Sync = new SetupSync(_channel, _holds, Groups);
             _actions = new MoveActions(_channel, Jobs);
+            Exchanging = new ExchangingSync(_channel);
+            _sprocket = new SprocketSupport(() => Instance);
             if (Jobs != null)
             {
+                _sprocket.Watch(Jobs);
+                Jobs.ExchangingChanged += Exchanging.Tell;
                 Sync.SetupChanged += Jobs.SetupChanged;
                 Jobs.Counted += Sync.Counted;
                 // A connector sorted into another group moves by other lists, and stores itself, and its group's hero, anew.
@@ -142,7 +154,7 @@ namespace SprocketConnector
             _controlsAdded = true;
 
             var property = MyAPIGateway.TerminalControls.CreateProperty<string, IMyShipConnector>(DockedConstructProperty);
-            property.Getter = block => DockedConstruct.NameOf(block as IMyShipConnector);
+            property.Getter = block => ConnectorBlock.Of(block)?.Docked?.Name ?? "";
             property.Setter = delegate { };
             MyAPIGateway.TerminalControls.AddControl<IMyShipConnector>(property);
 
@@ -264,6 +276,8 @@ namespace SprocketConnector
             _workspace?.Dispose();
             _workspace = null;
             _actions?.Close();
+            Exchanging?.Close();
+            _sprocket?.Dispose();
             Jobs?.Close();
             Groups?.Close();
             Sync?.Close();

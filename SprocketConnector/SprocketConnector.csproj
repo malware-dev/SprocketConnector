@@ -50,4 +50,9 @@
     </AdditionalFiles>
     <None Remove="LICENSE.txt" />
   </ItemGroup>
+  <!-- Sprocket's mod support, shared from Sprocket's expression-drag worktree, the copy its package will be made from, until it ships as Mal.MdkModMixin.SprocketModSupport. -->
+  <PropertyGroup>
+    <SprocketModSupportDir Condition="'$(SprocketModSupportDir)' == ''">D:\Space Engineers\Mods\Sprocket\.claude\worktrees\expression-drag\src\Sprocket.ModSupport\</SprocketModSupportDir>
+  </PropertyGroup>
+  <Import Project="$(SprocketModSupportDir)Sprocket.ModSupport.projitems" Label="Shared" />
 </Project>

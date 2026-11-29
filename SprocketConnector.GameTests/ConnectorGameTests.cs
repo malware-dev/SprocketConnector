@@ -43,6 +43,15 @@ namespace SprocketConnector.GameTests
                 yield break;
             }
 
+            // The mod through Sprocket, only when asked for: it needs the world with Sprocket loaded.
+            if (GameTestRun.Variable("ONLY") == "sprocket")
+            {
+                var sprocket = new SprocketGameTest(run.Report).Run();
+                while (sprocket.MoveNext())
+                    yield return sprocket.Current;
+                yield break;
+            }
+
             var saved = new SavedMoveGameTest(run.Report);
             if (run.Phase == "reload")
             {

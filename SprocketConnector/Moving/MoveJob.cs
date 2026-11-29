@@ -115,6 +115,70 @@ namespace SprocketConnector.Moving
         /// <summary>Whether a press is being carried out: the record rests and tries again while docked until it has moved what it could.</summary>
         public bool IsPressed { get; private set; }
 
+        /// <summary>Raised as a press stops being carried out, with how it ended.</summary>
+        public event Action<MoveJob, PressEnd> PressEnded;
+
+        /// <summary>Raised as a press starts resting, true, with nothing it can move now, or moves again, false.</summary>
+        public event Action<MoveJob, bool> PressRested;
+
+        /// <summary>Raised as the record has moved what its plan held, having moved something.</summary>
+        public event Action<MoveJob> Exchanged;
+
+        /// <summary>Returns true while the record has something planned to move and is not resting.</summary>
+        public bool IsExchanging => !IsDone && !_isOff && _plan.Count > 0 && _sleepsUntil == TimeSpan.Zero && _failedUntil == TimeSpan.Zero;
+
+        /// <summary>Raised as <see cref="IsExchanging" /> changes, as last looked at.</summary>
+        public event Action<MoveJob> ExchangingChanged;
+
+        /// <summary>The locked pair this record is a direction of.</summary>
+        public DockedPair Pair => _pair;
+
+        /// <summary>Raises <see cref="ExchangingChanged" /> where <see cref="IsExchanging" /> changed since last looked at.</summary>
+        /// <remarks>Looked at after each step and wherever the record changes outside one: a few field reads.</remarks>
+        public void LookExchanging()
+        {
+            var isExchanging = IsExchanging;
+            if (isExchanging == _wasExchanging)
+                return;
+            _wasExchanging = isExchanging;
+            ExchangingChanged?.Invoke(this);
+        }
+
+        bool _wasExchanging;
+        bool _isResting;
+        bool _hasMoved;
+
+        // The press ends: nothing more is the player's, and those waiting on it are told how.
+        void EndPress(PressEnd end)
+        {
+            if (!IsPressed)
+                return;
+            IsPressed = false;
+            Rested(false, false);
+            PressEnded?.Invoke(this, end);
+        }
+
+        // A press starts or stops resting; told only where it changed, and where tells.
+        void Rested(bool isResting, bool tells = true)
+        {
+            if (_isResting == isResting)
+                return;
+            _isResting = isResting;
+            if (tells && IsPressed)
+                PressRested?.Invoke(this, isResting);
+        }
+
+        /// <summary>Stops carrying out the press: an automatic record moves on as it would have without one, any other plans nothing more.</summary>
+        public void Unpress()
+        {
+            if (IsDone || !IsPressed)
+                return;
+            EndPress(PressEnd.Stopped);
+            if (!IsAutomatic)
+                GoOff();
+            LookExchanging();
+        }
+
         /// <inheritdoc />
         public TimeSpan DueAt
         {
@@ -274,6 +338,8 @@ namespace SprocketConnector.Moving
             IsDone = true;
             _plan.Clear();
             Detach();
+            EndPress(PressEnd.Undocked);
+            LookExchanging();
         }
 
         /// <inheritdoc />
@@ -283,6 +349,7 @@ namespace SprocketConnector.Moving
                 return;
             _failures++;
             _failedUntil = now + (_failures <= 1 ? FirstFailureRest : LaterFailureRest);
+            Rested(true);
             _plan.Clear();
             _needsPlan = true;
             _plansAtOnce = true;
@@ -332,6 +399,7 @@ namespace SprocketConnector.Moving
                     return false;
                 if (!IsToRun)
                 {
+                    EndPress(_pair.IsTrading ? PressEnd.Trading : !_pair.IsUsable ? PressEnd.Undocked : PressEnd.NothingListed);
                     GoOff();
                     return false;
                 }
@@ -441,6 +509,8 @@ namespace SprocketConnector.Moving
         bool Stepped()
         {
             _blocked = 0;
+            _hasMoved = true;
+            Rested(false);
             _next++;
             return true;
         }
@@ -450,6 +520,7 @@ namespace SprocketConnector.Moving
         void Unlinked()
         {
             _cache.ForgetRefusals();
+            EndPress(PressEnd.Undocked);
             GoOff();
             _network.Unlinked(_pair);
         }
@@ -470,6 +541,7 @@ namespace SprocketConnector.Moving
                     _hasRested = true;
                     _sleepsUntil = now + BlockedRest;
                     UnpromiseAll();
+                    Rested(true);
                 }
             }
 
@@ -481,9 +553,13 @@ namespace SprocketConnector.Moving
         // Nothing left to move: a press is carried out.
         void Finish(TimeSpan now)
         {
-            IsPressed = false;
             _failures = 0;
+            var hasMoved = _hasMoved;
+            _hasMoved = false;
+            EndPress(PressEnd.Done);
             Settle(now);
+            if (hasMoved)
+                Exchanged?.Invoke(this);
         }
 
         // Done for now, by finishing or finding no room: woken meanwhile, it normalizes again at once; otherwise an automatic
@@ -507,11 +583,13 @@ namespace SprocketConnector.Moving
                 GoOff();
         }
 
-        // Plans nothing until a press, a setup change or the pair changing replans it; what it promised is let go.
+        // Plans nothing until a press, a setup change or the pair changing replans it; what it promised is let go. A press still
+        // being carried out ends as stopped, so nothing waiting on it waits for ever; its callers end it first, with their own end.
         void GoOff()
         {
             _isOff = true;
-            IsPressed = false;
+            EndPress(PressEnd.Stopped);
+            _hasMoved = false;
             UnpromiseAll();
             _plan.Clear();
             _sleepsUntil = TimeSpan.Zero;
@@ -524,6 +602,7 @@ namespace SprocketConnector.Moving
             // Its pair keeps watching the grids: a change only sets a flag, and it is how a container built meanwhile is listed as
             // the record next normalizes. Its one rest is its again for the next time it normalizes.
             _hasRested = false;
+            _hasMoved = false;
             UnpromiseAll();
             _plan.Clear();
             _sleepsUntil = TimeSpan.Zero;

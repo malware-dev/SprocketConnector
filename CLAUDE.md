@@ -41,10 +41,12 @@ player sets it higher; the thumbnail is shot at that default.
 
 - **Push and pull across a connector.** Taking items from, or sending items to, a docked construct, with the docked
   side's logic approving or rejecting each request. The connector gets a setup screen of its own.
-- **The docked construct's name.** A read-only terminal property, read on every call and never cached: the largest grid
+- **The docked construct's name.** A read-only terminal property: the largest grid
   (most blocks) among the grids joined to the other connector's grid by pistons, rotors and hinges, never by
   connectors. A locked connector joins the station's terminal group, so the game's own name for the remote side would
-  be the station's.
+  be the station's. Which grid is largest is kept per connector and worked out again only after the docked construct's
+  grids or blocks change, on every machine (Mal, 2026-11-29, replacing "never cached": "Performance is paramount");
+  the name is read from that grid each time, as a rename raises nothing (`DockedConstruct.cs`).
 - **Sprocket's `docked ship`** reads that property with no fallback, keeping its id.
 - The connector is a deliberate exception to Sprocket working within one construct, because of what a connector is. It
   changes the rule nowhere else.
@@ -546,11 +548,31 @@ section holds.
    failing on unlock, trading or an unreadable setup, stuck while what is left is full or refused, a stop dropping the
    press); read-only setup group and exchanging state; signals docked, undocked and exchange done. Sprocket runs a
    mod's values, actions and signals on the server, so these fit (a mod may perhaps mark an action to run on the client
-   later). A one-off fetch(item, amount) is for later, not the example. The namespace is `malforge.connector_exchange`,
+   later). A one-off fetch(item, amount) is for later, not the example. The namespace is `malware.connector_exchange`,
    fixed once released. The API gets no item type, and the example offers no item functions at all: none built from
    text or other types either. Mods adding their own types, lists and editors to Sprocket is definitely later; the
    guide explains only what is supported, so the example is the values, push and pull, and the signals. Nothing is built until Mal says go; sprocket-main sends the
-   import path then.
+   import path then. The path import is for building only: before a Bleeding Edge with stage 6 goes out, the API's
+   package is published and the mod takes it from there (Mal, 2026-11-29: "obviously the package will need to be
+   published too"), and Sprocket's side reaches players. Mal wants stage 6 in the first publicized Bleeding Edge.
+   Game tested 2026-11-29 in the client (`SprocketGameTest`, `-Only sprocket`, on the world the world writer makes with
+   `--sprocket` and an appdata holding Sprocket's local Bleeding Edge build): all 6 pass. Docking starts a program's
+   sequence, its push completes, a push from a station offering nothing fails `nothing_listed` into the program's catch,
+   and with the ship full the push waits and completes once room is made. Sprocket first passed over `DockedConstruct`, as
+   it read only text properties the game types StringBuilder; fixed on Sprocket's side, and the rerun's log is clean.
+   Built: `Automation/SprocketSupport.cs`, against the copy of Sprocket's API in
+   its `expression-drag` worktree, the one its package will be made from (`Sprocket.ModSupport.projitems` imported by
+   path; sprocket-main, 2026-11-29: the copy on `update` is older, and a mod built on it is not heard by that Sprocket). A press reports its end to whoever waits
+   (`MoveJob.PressEnded` with a `PressEnd`, `PressRested`); a stop from Sprocket drops the press (`MoveJob.Unpress`), and
+   an automatic exchange carries on. `MoveJobs.PairDocked`, `PairUndocked` and `Exchanged` raise the signals; docked is
+   not raised for links the game makes again as a world loads. `is_exchanging` is synced (Mal, 2026-11-29: "it needs to be
+   synchronized, if it's to be visible on the client"), as Sprocket's editor reads a value on the player's machine: the
+   server keeps `ConnectorBlock.IsExchanging`, true while either direction of its pair has something planned and is not
+   resting, looked at after each step (`MoveJob.LookExchanging`), and tells every player as it changes; a player's
+   machine asks once per connector as it first updates there, so joins and streaming learn it (`Moving/ExchangingSync.cs`). Every name and failure is a key in `MyTexts.resx`
+   (`SprocketConnector.Sprocket.*`). Persisted, never to change once released: the namespace, and the ids `setup_group`,
+   `is_exchanging`, `push`, `pull`, `docked`, `undocked`, `exchange_done`, `not_docked`, `undocked`, `trading`,
+   `nothing_listed`, `stopped_elsewhere`.
 
 Toolbars over the network, as Sprocket has proved in the game (sprocket-main, 2026-11-24): a ship's toolbar (cockpit,
 control seat, remote control) runs an action only on the pressing player's machine and sends nothing, so the mod's own

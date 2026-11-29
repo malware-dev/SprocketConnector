@@ -110,16 +110,15 @@ namespace SprocketConnector.Moving
             }
         }
 
-        // Pull on a connector is a push from the one it is locked to: one routine, either way round.
-        void Start(ConnectorBlock connector, MoveDirection direction)
+        /// <summary>Presses Push or Pull, as <paramref name="direction" /> says, on <paramref name="connector" />, on the server.</summary>
+        /// <returns>The record carrying the press out, or null where the connector is not locked to another with both setups read.</returns>
+        /// <remarks>Pull on a connector is a push from the one it is locked to: one routine, either way round.</remarks>
+        public MoveJob Start(ConnectorBlock connector, MoveDirection direction)
         {
             var other = Docked(connector);
             if (other == null)
-                return;
-            if (direction == MoveDirection.Push)
-                _jobs.Press(connector, other);
-            else
-                _jobs.Press(other, connector);
+                return null;
+            return direction == MoveDirection.Push ? _jobs.Press(connector, other) : _jobs.Press(other, connector);
         }
 
         // A press runs in a toolbar, timer or network handler, where a throw would take the game down: it is logged instead.
