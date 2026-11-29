@@ -92,6 +92,9 @@ namespace SprocketConnector.Moving
         /// <inheritdoc />
         public ConstructWalks Walks { get; }
 
+        /// <inheritdoc />
+        public TankFlows Tanks { get; } = new TankFlows();
+
         /// <summary>Raised as a transfer counts down a connector's totals, so every player is told.</summary>
         public event Action<ConnectorBlock> Counted;
 

@@ -40,14 +40,6 @@ namespace SprocketConnector.Setup
         /// <summary>Returns true if both lists are empty, so nothing is offered or requested.</summary>
         public bool IsEmpty => Offers.IsEmpty && Requests.IsEmpty;
 
-        /// <summary>Returns a copy of the setup, which can be edited without touching this one.</summary>
-        public ConnectorSetup Copy()
-        {
-            var copy = new ConnectorSetup();
-            copy.Load(ToStored());
-            return copy;
-        }
-
         /// <summary>Returns the setup's lists in their stored form, with no group and the switches as a new connector has them.</summary>
         public StoredSetup ToStored() => new StoredSetup
         {

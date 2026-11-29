@@ -423,7 +423,10 @@ section holds.
   nearest first), with no exceptions for what is taken (Mal, 2026-11-21: "No such limitations. If they don't want
   those gone, they must not set that up."): a reactor's uranium or a turret's ammo goes if the lists say so. Nothing
   is ever put into a connector, or into a production block's output inventory, which the game fills only from the
-  block's own work (as built overnight, for Mal to confirm). Every move is the game's transfer, never adding items,
+  block's own work (as built overnight, for Mal to confirm). A block with "Use conveyor system" off is neither taken
+  from nor put into, by any move or Keep clear (Mal, 2026-11-26; `Moving/ConveyorUse.cs`, read before each transfer from
+  the block's terminal switch, as the game's conveyor check ignores it; its contents still count toward stock levels).
+  Gas tanks report it off in code with no switch to show for it, so the switch, not that, decides. Every move is the game's transfer, never adding items,
   so each inventory's own rules decide what it takes.
 - **Jobs.** A direction of an exchange, or a press, is a job on the server, keyed by the connector pair and the
   direction: Push on A and Pull on B are the same job, and an automatic exchange is two jobs. A press for a job
@@ -475,7 +478,9 @@ section holds.
    whose id never changes once released. Written; not yet game tested.
 2. Setup data: offer and request lists, their modes, counts and "ever" entries; saved on the block, synced, edited
    on a basic setup screen. Built, and tried in the game by Mal (2026-11-24: "The setup screen _is_ tested in the
-   game"). Open: whether a gas's amount may also be given in liters, beside a percentage.
+   game"). A gas's Stock and Hold back are percentages only, for now (Mal, 2026-11-27: "I genuinely don't know. So we'll start
+   with percentages for now."); litres would be one more value on the entry, so adding them later breaks no setup. If they come, they come
+   for every gas amount, Stock and Hold back alike (Mal, 2026-11-27: "it'll be for everywhere though").
 3. Item push and pull: the automatic exchange on lock, with its Automatic checkbox, and Push and Pull as terminal
    actions (toolbars, button panels, timer blocks; no terminal buttons), and Keep clear's moving: the mod works on its own, without Sprocket
    (Mal, 2026-11-20), and Sprocket is one more way to call them. Built 2026-11-21 to 22; its automated game tests pass
@@ -493,10 +498,59 @@ section holds.
    0 was tried and dropped for the dead rows it left).
    Known limit: an edit that lands on the number shown (a total of 50 removed and added again at 50) reads as no edit,
    so it takes the server's count; telling them apart would need the screen to mark edited entries.
-5. Gases.
+5. Gases. Next (Mal, 2026-11-26: "Very important one"). A tank switched off or set to Stockpile is never a source
+   (Mal, 2026-11-26: "Make sure you respect stockpile and on/off for tank sources").
+   Agreed 2026-11-27: the mod moves gas itself, taking it out of source tanks and putting the same amount into target
+   tanks by their fill ratio (`IMyGasTank.ChangeFilledRatio`, which ignores on/off and stockpile, so the mod checks them),
+   at the game's own pace: at most 5% of a tank's capacity a second into each tank and out of each, the cap the game
+   puts on every tank's filling, stockpiling ones included (its sources). Mal: "If yes, then I'm happy with that."
+   A tank that is off, not working or unpowered neither gives nor takes; a stockpiling one takes but never gives.
+   Only tanks on the connector's conveyor network take part (Mal, 2026-11-27: "Gas needs a connected conveyor to
+   transfer. It doesn't teleport."): a mod cannot ask the game's gas network, so a tank counts where its own inventory
+   has a conveyor path to its construct's connector's (`IsConnectedTo`), checked as the construct is listed, not each
+   tick. A game test is to show whether that check is stricter than gas anywhere, as at a sorter.
+   A gas's Stock and Hold back are fill percentages of the construct's joined tanks of that gas together (on the
+   connector's conveyors, on, working and powered, stockpiling ones included): what they hold against what they hold
+   when full, never each tank's own level (Mal, 2026-11-27: "that's what the percentage means"). A Total is litres.
+   Gas moves as the game moves it (Mal, 2026-11-27: "we will mirror the _game._"): the game changes a filling tank's
+   level every tick on the server, and sends it to players each time it crosses another 0.01% of the tank (its sources),
+   so the mod steps every tank it fills or empties every tick, a sixtieth of the 5% a second, with `updateSync` on. All
+   joined targets fill at once and all joined sources give at once, each within its own cap, shared evenly where the
+   sources give less than the targets take. It counts against the tick's moving budget.
+   With the world's Oxygen setting off, the game's oxygen tanks store nothing, neither filling nor giving (the tank's
+   own code; not the pressurization setting), so the mod moves no oxygen there; other gases move. Setting a level
+   ignores the world setting, so the mod checks it.
+   As for items (Mal, 2026-11-28: "Yes"): a gas Total counts down by the litres moved and goes when used up; the loop
+   and both-ways rules hold per gas; exchanges, presses, sweeps, wakes and promises work alike; trading moves none.
+   As built 2026-11-28, game tested the same night (all pass): a record plans the gases its side's joined tanks hold beside the items
+   (`MoveJob.Plan`), counts them live from each side's own joined tanks (`ConstructSide.GasHeld`, `GasCapacity`), as
+   which tanks are joined hangs on the connector, and a gas step (`MoveJob.MoveGas`) moves one tick's worth across every
+   joined tank at once, within each tank's pace (`TankFlows`, shared by every move, a tank stepped less than every tick
+   taking up to a second's worth it missed). The rules for tanks are `TankUse`. A side lists its tanks with the
+   construct, one conveyor search a tank; Keep clear lists none. The game test is `GasExchangeGameTest`
+   (the runner's `-Only gas` runs it with `ConveyorSwitchGameTest`, which proves a reactor with its switch off keeps its
+   uranium and gives it once on): a small hydrogen tank fills at the game's pace (201667 L of a million in 4 s), the
+   station gives litre for litre what the ship gets, a stockpiling or switched-off tank gives nothing, and a total of
+   100000 L moves exactly that and goes. The game's own flow and the mod's are not added up: a tank both fill may take
+   more than 5% a second.
+   From the game's sources: a locked connector already joins both sides' gas network (one resource distributor for the
+   grids, gas needing a conveyor path, small tubes included). The game itself moves no gas between two plain tanks across
+   a lock: with no setups, a full station tank and a half-full ship tank stayed as they were for 6 s docked (game test,
+   2026-11-28). A small reactor's conveyor port is below it, not at its sides (the same test).
 6. Sprocket integration: push and pull as Sprocket actions, and whatever the mod API lacks, asked of `sprocket-main`.
    Sprocket is not a concern until the connector mod works on its own (Mal, 2026-11-20). `sprocket-main` holds the
    agreed `docked ship` change (read `DockedConstruct`) until then: tell it when the mod is well along.
+   Mal, through sprocket-main (2026-11-29): this mod is the worked example in Sprocket's mod API guide, for later than
+   the next release, as it needs new Sprocket features first. Proposed: whitelist
+   `DockedConstruct`, Automatic and Keep clear; push and pull as awaitables (done when the direction has nothing left,
+   failing on unlock, trading or an unreadable setup, stuck while what is left is full or refused, a stop dropping the
+   press); read-only setup group and exchanging state; signals docked, undocked and exchange done. Sprocket runs a
+   mod's values, actions and signals on the server, so these fit (a mod may perhaps mark an action to run on the client
+   later). A one-off fetch(item, amount) is for later, not the example. The namespace is `malforge.connector_exchange`,
+   fixed once released. The API gets no item type, and the example offers no item functions at all: none built from
+   text or other types either. Mods adding their own types, lists and editors to Sprocket is definitely later; the
+   guide explains only what is supported, so the example is the values, push and pull, and the signals. Nothing is built until Mal says go; sprocket-main sends the
+   import path then.
 
 Toolbars over the network, as Sprocket has proved in the game (sprocket-main, 2026-11-24): a ship's toolbar (cockpit,
 control seat, remote control) runs an action only on the pressing player's machine and sends nothing, so the mod's own

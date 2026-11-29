@@ -31,6 +31,18 @@ namespace SprocketConnector.GameTests
                 yield break;
             }
 
+            // Gases and the conveyor switch alone, while they are new: a short run of their own.
+            if (GameTestRun.Variable("ONLY") == "gas")
+            {
+                var gasOnly = new GasExchangeGameTest(run.Report).Run();
+                while (gasOnly.MoveNext())
+                    yield return gasOnly.Current;
+                var switchOnly = new ConveyorSwitchGameTest(run.Report).Run();
+                while (switchOnly.MoveNext())
+                    yield return switchOnly.Current;
+                yield break;
+            }
+
             var saved = new SavedMoveGameTest(run.Report);
             if (run.Phase == "reload")
             {
@@ -52,6 +64,12 @@ namespace SprocketConnector.GameTests
             var shared = new OpenExchangeGameTest(run.Report).RunSharedTotal();
             while (shared.MoveNext())
                 yield return shared.Current;
+            var gas = new GasExchangeGameTest(run.Report).Run();
+            while (gas.MoveNext())
+                yield return gas.Current;
+            var conveyorSwitch = new ConveyorSwitchGameTest(run.Report).Run();
+            while (conveyorSwitch.MoveNext())
+                yield return conveyorSwitch.Current;
             if (GameTestRun.Variable("SAVE") == null)
                 yield break;
             var beforeSave = saved.BeforeSave();

@@ -25,6 +25,9 @@ namespace SprocketConnector.Moving
         /// <summary>How many transfers were tried, each a search of the conveyor network.</summary>
         public long Transfers;
 
+        /// <summary>How many gas steps moved gas, each a tick's worth across every joined tank of one gas.</summary>
+        public long GasSteps;
+
         /// <summary>How many times the docked network's directions were listed, after it changed.</summary>
         public long NetworkListings;
 

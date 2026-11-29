@@ -106,11 +106,11 @@ namespace SprocketConnector.Tests
         public void TotalsCountDownAndGoAtZero()
         {
             var setup = Setup("offer Total 50 MyObjectBuilder_Component/SteelPlate\noffer Stock 10 MyObjectBuilder_Ingot/Iron\n");
-            Assert.True(TransferRules.CountDown(setup.Offers, Steel, 20));
+            Assert.True(TransferRules.CountDown(setup.Offers, Steel, ItemKind.Component, 20));
             Assert.Equal(30, setup.Offers.Find(Steel).Amount);
-            Assert.False(TransferRules.CountDown(setup.Offers, Iron, 5));
+            Assert.False(TransferRules.CountDown(setup.Offers, Iron, ItemKind.Ingot, 5));
             Assert.Equal(10, setup.Offers.Find(Iron).Amount);
-            Assert.True(TransferRules.CountDown(setup.Offers, Steel, 30));
+            Assert.True(TransferRules.CountDown(setup.Offers, Steel, ItemKind.Component, 30));
             Assert.Null(setup.Offers.Find(Steel));
         }
 
@@ -121,7 +121,7 @@ namespace SprocketConnector.Tests
             // kind covers the item, as the list says.
             var setup = Setup("offer None 0 kind:Ingot\noffer Total 50 MyObjectBuilder_Ingot/Iron\n");
             Assert.Equal(50, TransferRules.Offered(setup.Offers, Iron, ItemKind.Ingot, 500));
-            TransferRules.CountDown(setup.Offers, Iron, 50);
+            TransferRules.CountDown(setup.Offers, Iron, ItemKind.Ingot, 50);
             Assert.Null(setup.Offers.Find(Iron));
             Assert.Equal(500, TransferRules.Offered(setup.Offers, Iron, ItemKind.Ingot, 500));
         }
@@ -130,7 +130,7 @@ namespace SprocketConnector.Tests
         public void AnIngotTotalKeepsItsFraction()
         {
             var setup = Setup("request Total 10.5 MyObjectBuilder_Ingot/Iron\n");
-            TransferRules.CountDown(setup.Requests, Iron, 10);
+            TransferRules.CountDown(setup.Requests, Iron, ItemKind.Ingot, 10);
             var read = new ConnectorSetup();
             read.Load(ProtoRoundTrip.Of(setup.ToStored()));
             Assert.Equal(0.5, read.Requests.Find(Iron).Amount, 6);
@@ -182,10 +182,11 @@ namespace SprocketConnector.Tests
         static MyDefinitionId Component(string subtype) => new MyDefinitionId(typeof(MyObjectBuilder_Component), subtype);
 
         [Fact]
-        public void GasesAreNotItems()
+        public void AllExceptListsMoveGasesToo()
         {
+            // Stage 5: gases sit beside items under the same model, so all-except lists move them as they move items.
             var gas = new MyDefinitionId(typeof(MyObjectBuilder_GasProperties), "Hydrogen");
-            Assert.Equal(0, TransferRules.Amount(Setup("offer except\n"), Setup("request except\n"), gas, ItemKind.Gas, 500, 0));
+            Assert.Equal(500, TransferRules.Amount(Setup("offer except\n"), Setup("request except\n"), gas, ItemKind.Gas, 500, 0, 1000, 1000));
         }
 
         [Fact]
@@ -259,10 +260,12 @@ namespace SprocketConnector.Tests
         }
 
         [Fact]
-        public void ACopyHoldsTheSameLists()
+        public void ASetupLoadedFromAnotherHoldsTheSameLists()
         {
+            // As the setup screen makes its draft from a connector's setup.
             var setup = SetupNotation.Parse("offer except\nrequest Total 5 MyObjectBuilder_Component/SteelPlate\nrequest None 0 kind:Ingot\n");
-            var copy = setup.Copy();
+            var copy = new ConnectorSetup();
+            copy.Load(setup.ToStored());
             Assert.True(copy.HasSameLists(setup));
             copy.Requests.Entries[0].Amount = 4;
             Assert.False(copy.HasSameLists(setup));
@@ -289,6 +292,44 @@ namespace SprocketConnector.Tests
             Assert.True(GroupNames.AreSame("", "DEFAULT"));
             Assert.False(GroupNames.AreSame("Docks", "Hangar"));
             Assert.Equal(GroupNames.LongestName, GroupNames.Clean(new string('x', 60)).Length);
+        }
+
+        static readonly MyDefinitionId Hydrogen = new MyDefinitionId(typeof(MyObjectBuilder_GasProperties), "Hydrogen");
+
+        [Fact]
+        public void AGasStockLevelIsAShareOfItsTanks()
+        {
+            // Tanks of 1000 litres in all, holding 500: a stock level of 80% wants 300 more.
+            var to = Setup("request Stock 80 MyObjectBuilder_GasProperties/Hydrogen\n");
+            Assert.Equal(300, TransferRules.Wanted(to.Requests, Hydrogen, ItemKind.Gas, 500, 1000), 6);
+            Assert.Equal(0, TransferRules.Wanted(to.Requests, Hydrogen, ItemKind.Gas, 900, 1000), 6);
+        }
+
+        [Fact]
+        public void AGasHoldBackIsAShareOfItsTanks()
+        {
+            // Tanks of 2000 litres in all, holding 1000: holding back 30% gives 400.
+            var from = Setup("offer Stock 30 MyObjectBuilder_GasProperties/Hydrogen\n");
+            Assert.Equal(400, TransferRules.Offered(from.Offers, Hydrogen, ItemKind.Gas, 1000, 2000), 6);
+        }
+
+        [Fact]
+        public void AGasMovesAsTheListsSay()
+        {
+            var from = Setup("offer None 0 MyObjectBuilder_GasProperties/Hydrogen\n");
+            var to = Setup("request Stock 100 MyObjectBuilder_GasProperties/Hydrogen\n");
+            Assert.Equal(400, TransferRules.Amount(from, to, Hydrogen, ItemKind.Gas, 5000, 600, 10000, 1000), 6);
+            Assert.True(TransferRules.Allows(from, to, Hydrogen, ItemKind.Gas));
+            Assert.False(TransferRules.Allows(to, from, Hydrogen, ItemKind.Gas));
+        }
+
+        [Fact]
+        public void AGasTotalIsLitresAndGoesBelowALitre()
+        {
+            var setup = Setup("request Total 100 MyObjectBuilder_GasProperties/Hydrogen\n");
+            Assert.Equal(100, TransferRules.Wanted(setup.Requests, Hydrogen, ItemKind.Gas, 0, 1000000));
+            TransferRules.CountDown(setup.Requests, Hydrogen, ItemKind.Gas, 99.5);
+            Assert.Null(setup.Requests.Find(Hydrogen));
         }
     }
 }

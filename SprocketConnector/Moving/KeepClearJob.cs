@@ -26,7 +26,7 @@ namespace SprocketConnector.Moving
         /// <summary>Initializes the job for <paramref name="connector" />, telling <paramref name="due" /> each time it has work sooner than it last said, listing from <paramref name="walks" /> and noting its costly steps in <paramref name="counts" />.</summary>
         public KeepClearJob(ConnectorBlock connector, Func<MyDefinitionId, ItemKind> kindOf, Action<IJob> due, ConstructWalks walks, WorkCounts counts)
         {
-            Side = new ConstructSide(connector, walks, counts);
+            Side = new ConstructSide(connector, walks, counts, false);
             _work = counts;
             _kindOf = kindOf;
             _due = due;
@@ -147,7 +147,7 @@ namespace SprocketConnector.Moving
                 var unit = (MyFixedPoint)(ItemKinds.IsCounted(_kindOf(what)) ? 1 : 0.01);
                 foreach (var target in Side.PutInto)
                 {
-                    if (ConstructSide.IsGone(target) || _cache.IsRefused(inventory, target, what, now) || !target.CanItemsBeAdded(unit, what))
+                    if (ConstructSide.IsGone(target) || !ConveyorUse.IsOn(target) || _cache.IsRefused(inventory, target, what, now) || !target.CanItemsBeAdded(unit, what))
                         continue;
                     var before = (double)inventory.GetItemAmount(what);
                     _work.Transfers++;

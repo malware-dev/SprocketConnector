@@ -29,5 +29,8 @@ namespace SprocketConnector.Moving
 
         /// <summary>The walks over constructs' blocks made this tick, which listings share.</summary>
         ConstructWalks Walks { get; }
+
+        /// <summary>How much gas each tank may still give or take this tick, shared by every move.</summary>
+        TankFlows Tanks { get; }
     }
 }

@@ -13,6 +13,7 @@ namespace SprocketConnector.Moving
         readonly List<IMyCubeGrid> _grids = new List<IMyCubeGrid>();
         readonly List<IMyConveyorSorter> _sorters = new List<IMyConveyorSorter>();
         readonly List<IMyShipConnector> _connectors = new List<IMyShipConnector>();
+        readonly List<IMyGasTank> _tanks = new List<IMyGasTank>();
         readonly List<KeyValuePair<Vector3D, IMyInventory>> _cargo = new List<KeyValuePair<Vector3D, IMyInventory>>();
         readonly List<KeyValuePair<Vector3D, IMyInventory>> _other = new List<KeyValuePair<Vector3D, IMyInventory>>();
 
@@ -35,6 +36,9 @@ namespace SprocketConnector.Moving
                     var connector = block as IMyShipConnector;
                     if (connector != null)
                         _connectors.Add(connector);
+                    var tank = block as IMyGasTank;
+                    if (tank != null)
+                        _tanks.Add(tank);
                     var entity = (IMyEntity)block;
                     if (!entity.HasInventory)
                         continue;
@@ -58,6 +62,9 @@ namespace SprocketConnector.Moving
 
         /// <summary>The construct's connectors.</summary>
         public IReadOnlyList<IMyShipConnector> Connectors => _connectors;
+
+        /// <summary>The construct's gas tanks, of every gas.</summary>
+        public IReadOnlyList<IMyGasTank> Tanks => _tanks;
 
         /// <summary>The inventories of the construct's cargo containers, each with its block's position.</summary>
         public IReadOnlyList<KeyValuePair<Vector3D, IMyInventory>> Cargo => _cargo;

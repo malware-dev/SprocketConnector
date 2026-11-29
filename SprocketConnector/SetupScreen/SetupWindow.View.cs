@@ -31,9 +31,6 @@ namespace SprocketConnector.SetupScreen
                 : Texts.Get("SprocketConnector.Setup.OnlyThis");
         }
 
-        /// <summary>Opens the setup group's list, for a picture of it.</summary>
-        public void OpenGroups() => _group.Open();
-
         /// <summary>Builds the window: its title with the close cross at its right end, then a tab for the offers and one for the requests.</summary>
         void CreateView(string title, ListColumn offers, ListColumn requests)
         {

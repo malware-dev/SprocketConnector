@@ -23,6 +23,8 @@ namespace SprocketConnector.Moving
         readonly List<KeyValuePair<double, IMyInventory>> _other = new List<KeyValuePair<double, IMyInventory>>();
         readonly Dictionary<MyDefinitionId, double> _counts = new Dictionary<MyDefinitionId, double>();
         readonly List<MyDefinitionId> _held = new List<MyDefinitionId>();
+        readonly List<IMyGasTank> _tanks = new List<IMyGasTank>();
+        readonly List<MyDefinitionId> _gases = new List<MyDefinitionId>();
         readonly WorkCounts _work;
         readonly ConstructWalks _walks;
         bool _hasCountedAll;
@@ -30,14 +32,19 @@ namespace SprocketConnector.Moving
 
         /// <summary>
         ///     Initializes the side of <paramref name="connector" />, listed from <paramref name="walks" /> and noting its listings
-        ///     and counts in <paramref name="counts" />; its inventories are listed by <see cref="Refresh" />.
+        ///     and counts in <paramref name="counts" />; its inventories are listed by <see cref="Refresh" />, and its gas tanks
+        ///     too where <paramref name="listsTanks" />.
         /// </summary>
-        public ConstructSide(ConnectorBlock connector, ConstructWalks walks, WorkCounts counts)
+        /// <remarks>Listing the tanks costs a search of the conveyor network for each tank, so a side moving no gas lists none.</remarks>
+        public ConstructSide(ConnectorBlock connector, ConstructWalks walks, WorkCounts counts, bool listsTanks)
         {
             Connector = connector;
             _walks = walks;
             _work = counts;
+            _listsTanks = listsTanks;
         }
+
+        readonly bool _listsTanks;
 
         /// <summary>The connector this side is seen from.</summary>
         public ConnectorBlock Connector { get; }
@@ -57,6 +64,9 @@ namespace SprocketConnector.Moving
         /// <summary>The construct's connectors, whose trading setting raises no event when it changes.</summary>
         public IReadOnlyList<IMyShipConnector> Connectors => _connectors;
 
+        /// <summary>The construct's gas tanks on the connector's conveyor network, of every gas, as of the last <see cref="Refresh" />.</summary>
+        public IReadOnlyList<IMyGasTank> Tanks => _tanks;
+
         /// <summary>Lists the construct's grids and inventories again, as they are now.</summary>
         public void Refresh()
         {
@@ -67,6 +77,7 @@ namespace SprocketConnector.Moving
             _connectors.Clear();
             _takeFrom.Clear();
             _putInto.Clear();
+            _tanks.Clear();
             ForgetCounts();
             var walk = _walks.Of(Connector.Block.CubeGrid);
             _grids.AddRange(walk.Grids);
@@ -98,7 +109,65 @@ namespace SprocketConnector.Moving
                     _putInto.Add(entry.Value);
             }
 
+            if (_listsTanks)
+                ListTanks(walk);
             _work.ListingTicks += System.Diagnostics.Stopwatch.GetTimestamp() - started;
+        }
+
+        // Gas reaches a tank only by conveyor (Mal, 2026-11-27: "It doesn't teleport."), and a mod cannot ask the game's gas
+        // network, so a tank counts where its own inventory has a conveyor path to the connector's either way round, as the game
+        // counts a gas path. One search of the network a tank, as the construct is listed.
+        void ListTanks(ConstructWalk walk)
+        {
+            var at = Connector.Block.GetInventory(0);
+            if (at == null)
+                return;
+            foreach (var tank in walk.Tanks)
+            {
+                var inventory = tank.GetInventory(0);
+                if (inventory != null && TankUse.GasOf(tank) != null && (inventory.IsConnectedTo(at) || at.IsConnectedTo(inventory)))
+                    _tanks.Add(tank);
+            }
+        }
+
+        /// <summary>Returns the litres of <paramref name="gas" /> the construct's joined tanks able to take it hold now, stockpiling ones included.</summary>
+        public double GasHeld(MyDefinitionId gas)
+        {
+            var held = 0.0;
+            foreach (var tank in _tanks)
+            {
+                if (TankUse.GasOf(tank) == gas && TankUse.Takes(tank, gas))
+                    held += TankUse.Held(tank);
+            }
+
+            return held;
+        }
+
+        /// <summary>Returns the litres of <paramref name="gas" /> the construct's joined tanks able to take it hold when full.</summary>
+        public double GasCapacity(MyDefinitionId gas)
+        {
+            var capacity = 0.0;
+            foreach (var tank in _tanks)
+            {
+                if (TankUse.GasOf(tank) == gas && TankUse.Takes(tank, gas))
+                    capacity += tank.Capacity;
+            }
+
+            return capacity;
+        }
+
+        /// <summary>The gases the construct's joined tanks able to give hold any of now.</summary>
+        public IReadOnlyList<MyDefinitionId> GasesHeld()
+        {
+            _gases.Clear();
+            foreach (var tank in _tanks)
+            {
+                var gas = TankUse.GasOf(tank);
+                if (gas != null && !_gases.Contains(gas.Value) && TankUse.Gives(tank, gas.Value) && TankUse.Held(tank) > 0)
+                    _gases.Add(gas.Value);
+            }
+
+            return _gases;
         }
 
         /// <summary>Returns true if the block holding <paramref name="inventory" /> is closing or closed, as when ground down.</summary>

@@ -40,6 +40,9 @@ namespace SprocketConnector.Moving
         // Below this an ore's or ingot's amount is counting noise, as stock levels summed from six-decimal amounts leave.
         const double NoiseFloor = 0.01;
 
+        // The least of a gas worth moving: the screen gives gas totals in whole litres.
+        const double LeastLitres = 1;
+
         readonly DockedPair _pair;
         readonly PairCache _cache;
         readonly INetwork _network;
@@ -82,8 +85,8 @@ namespace SprocketConnector.Moving
         {
             _pair = pair;
             _cache = pair.Cache;
-            From = new ConstructSide(from, network.Walks, network.Counts);
-            To = new ConstructSide(to, network.Walks, network.Counts);
+            From = new ConstructSide(from, network.Walks, network.Counts, true);
+            To = new ConstructSide(to, network.Walks, network.Counts, true);
             _network = network;
             _kindOf = kindOf;
             _counted = counted;
@@ -407,19 +410,36 @@ namespace SprocketConnector.Moving
                 return false;
             }
 
-            if (!MoveSome(what, amount, now))
+            if (_kindOf(what) == ItemKind.Gas)
             {
-                // A type with nowhere to go now, full or refused, lets go of its promise at once, so one full ship never keeps the
-                // others from it, and is set aside until the record next normalizes.
-                Unpromise(what);
-                _stuck.Add(what);
-                // What it let go may be another ship's now: the construct's other records look again. Only the first time: a record
-                // that has rested already is blocked as before, and waking the others again would have two full ships wake each other.
-                if (!_hasRested)
-                    _network.Freed(this);
-                return Blocked(now);
+                var step = MoveGas(what, amount);
+                if (step == GasStep.Moved)
+                    return Stepped();
+                // Every tank's pace used up this tick, nothing blocked: the other types go first, and as the tanks' allowance
+                // builds up with each tick missed, up to a second's worth (TankFlows), the gas keeps the game's pace.
+                if (step == GasStep.Paced)
+                {
+                    _next++;
+                    return false;
+                }
             }
+            else if (MoveSome(what, amount, now))
+                return Stepped();
 
+            // A type with nowhere to go now, full or refused, lets go of its promise at once, so one full ship never keeps the
+            // others from it, and is set aside until the record next normalizes.
+            Unpromise(what);
+            _stuck.Add(what);
+            // What it let go may be another ship's now: the construct's other records look again. Only the first time: a record
+            // that has rested already is blocked as before, and waking the others again would have two full ships wake each other.
+            if (!_hasRested)
+                _network.Freed(this);
+            return Blocked(now);
+        }
+
+        // Something moved: on to the next type.
+        bool Stepped()
+        {
             _blocked = 0;
             _next++;
             return true;
@@ -586,25 +606,35 @@ namespace SprocketConnector.Moving
             }
 
             // Each construct counts every type in one pass, shared by every record on it until a transfer changes what it holds.
-            var held = _fromConstruct.HeldTypes();
-            foreach (var what in held)
-            {
-                var amount = Amount(what);
-                if (amount >= Floor(what) && !_network.IsLooped(this, what)
-                    // Its own two connectors judged too, as the stage 3 rule, whatever the network has listed.
-                    && !TransferRules.MovesBothWays(From.Connector.Setup, To.Connector.Setup, what, _kindOf(what)))
-                {
-                    _plan.Add(what);
-                    PromiseOf(what, amount);
-                }
-            }
-
+            foreach (var what in _fromConstruct.HeldTypes())
+                Plan(what);
+            // Gases are in the tanks joined to the connector, counted live as they are planned, not among the construct's items.
+            foreach (var gas in From.GasesHeld())
+                Plan(gas);
             return true;
         }
 
+        // Plans what, where the lists let some of it move this way now.
+        void Plan(MyDefinitionId what)
+        {
+            var amount = Amount(what);
+            if (amount >= Floor(what) && !_network.IsLooped(this, what)
+                // Its own two connectors judged too, as the stage 3 rule, whatever the network has listed.
+                && !TransferRules.MovesBothWays(From.Connector.Setup, To.Connector.Setup, what, _kindOf(what)))
+            {
+                _plan.Add(what);
+                PromiseOf(what, amount);
+            }
+        }
+
         // The least worth moving of what: one counted item, a hundredth of a kilogram, or a total's last crumb.
-        double Floor(MyDefinitionId what) =>
-            ItemKinds.IsCounted(_kindOf(what)) ? 1 : IsCrumbOfTotal(what) ? ConnectorSetup.LeastAmount : NoiseFloor;
+        double Floor(MyDefinitionId what)
+        {
+            var kind = _kindOf(what);
+            if (kind == ItemKind.Gas)
+                return LeastLitres;
+            return ItemKinds.IsCounted(kind) ? 1 : IsCrumbOfTotal(what) ? ConnectorSetup.LeastAmount : NoiseFloor;
+        }
 
         // Whether a total on either side has only a crumb left of what: below the noise floor, so its last remainder moves.
         bool IsCrumbOfTotal(MyDefinitionId what) => IsCrumb(From.Connector.Setup.Offers.Find(what)) || IsCrumb(To.Connector.Setup.Requests.Find(what));
@@ -621,9 +651,19 @@ namespace SprocketConnector.Moving
                 return 0;
             // Others' promises only: this record's own are what it is still to move.
             var mine = Remaining(what);
+            var kind = _kindOf(what);
+            // A gas in the tanks joined to each side's connector, counted live: a count is one look at each tank.
+            if (kind == ItemKind.Gas)
+            {
+                var gasHeld = From.GasHeld(what) - (_fromConstruct.Out(what) - mine);
+                var gasHad = To.GasHeld(what) + (_toConstruct.In(what) - mine);
+                return TransferRules.Amount(From.Connector.Setup, To.Connector.Setup, what, kind, Math.Max(0, gasHeld), Math.Max(0, gasHad),
+                    From.GasCapacity(what), To.GasCapacity(what));
+            }
+
             var held = _fromConstruct.Count(what) - (_fromConstruct.Out(what) - mine);
             var had = _toConstruct.Count(what) + (_toConstruct.In(what) - mine);
-            return TransferRules.Amount(From.Connector.Setup, To.Connector.Setup, what, _kindOf(what), Math.Max(0, held), Math.Max(0, had));
+            return TransferRules.Amount(From.Connector.Setup, To.Connector.Setup, what, kind, Math.Max(0, held), Math.Max(0, had));
         }
 
         // One transfer of what, at most amount: from the first inventory holding it, by the tiers, to the first that takes it
@@ -636,14 +676,14 @@ namespace SprocketConnector.Moving
             foreach (var source in From.TakeFrom)
             {
                 // A block ground down since the last listing is passed over: its inventory goes with it.
-                if (ConstructSide.IsGone(source))
+                if (ConstructSide.IsGone(source) || !ConveyorUse.IsOn(source))
                     continue;
                 var index = IndexOf(source, what, unit);
                 if (index < 0)
                     continue;
                 foreach (var target in To.PutInto)
                 {
-                    if (target == source || ConstructSide.IsGone(target) || _cache.IsRefused(source, target, what, now) || !target.CanItemsBeAdded(unit, what))
+                    if (target == source || ConstructSide.IsGone(target) || !ConveyorUse.IsOn(target) || _cache.IsRefused(source, target, what, now) || !target.CanItemsBeAdded(unit, what))
                         continue;
                     var stack = (double)source.GetItemAt(index).Value.Amount;
                     var before = (double)source.GetItemAmount(what);
@@ -675,12 +715,7 @@ namespace SprocketConnector.Moving
                         _moved(this);
                     }
 
-                    // Totals count down by exactly what moved, on both sides, so none is ever sent twice. One used up goes from
-                    // its list, which changes what the lists allow: told as such, so every record on the connector plans again.
-                    if (TransferRules.CountDown(From.Connector.Setup.Offers, what, moved))
-                        _counted(From.Connector, From.Connector.Setup.Offers.Find(what) == null);
-                    if (TransferRules.CountDown(To.Connector.Setup.Requests, what, moved))
-                        _counted(To.Connector, To.Connector.Setup.Requests.Find(what) == null);
+                    CountDown(what, moved);
                     // The game moves what part fits, and the target had room for a unit: nothing moved is the conveyor check refusing.
                     if (moved <= 0)
                         _cache.Refuse(source, target, what, now);
@@ -689,6 +724,107 @@ namespace SprocketConnector.Moving
             }
 
             return false;
+        }
+
+        // Totals count down by exactly what moved, on both sides, so none is ever sent twice. One used up goes from its list,
+        // which changes what the lists allow: told as such, so every record on the connector plans again.
+        void CountDown(MyDefinitionId what, double moved)
+        {
+            var kind = _kindOf(what);
+            if (TransferRules.CountDown(From.Connector.Setup.Offers, what, kind, moved))
+                _counted(From.Connector, From.Connector.Setup.Offers.Find(what) == null);
+            if (TransferRules.CountDown(To.Connector.Setup.Requests, what, kind, moved))
+                _counted(To.Connector, To.Connector.Setup.Requests.Find(what) == null);
+        }
+
+        // What one gas step came to.
+        enum GasStep
+        {
+            // Gas moved.
+            Moved,
+
+            // Gas and room are there, but every tank able to give or take has used its pace this tick.
+            Paced,
+
+            // No joined tank able to give holds any, or none able to take has room.
+            Nowhere
+        }
+
+        readonly List<KeyValuePair<IMyGasTank, double>> _givers = new List<KeyValuePair<IMyGasTank, double>>();
+        readonly List<KeyValuePair<IMyGasTank, double>> _takers = new List<KeyValuePair<IMyGasTank, double>>();
+
+        // One tick's gas of what, at most amount: out of every joined tank on the giving side able to give it, into every one on
+        // the taking side able to take it, each within the game's pace (Mal, 2026-11-27: "we will mirror the _game._"), shared in
+        // proportion to what each may give or take now. The same litres leave as arrive. Each level is set with updateSync on,
+        // as the game sets its own tanks' on the server, which reaches every player once it changes by a ten-thousandth of the tank.
+        GasStep MoveGas(MyDefinitionId what, double amount)
+        {
+            var flows = _network.Tanks;
+            _givers.Clear();
+            _takers.Clear();
+            double mayGive = 0, mayTake = 0;
+            bool hasGas = false, hasRoom = false;
+            foreach (var tank in From.Tanks)
+            {
+                if (TankUse.GasOf(tank) != what || !TankUse.Gives(tank, what))
+                    continue;
+                var held = TankUse.Held(tank);
+                if (held <= 0)
+                    continue;
+                hasGas = true;
+                var share = Math.Min(held, flows.MayGive(tank));
+                if (share <= 0)
+                    continue;
+                _givers.Add(new KeyValuePair<IMyGasTank, double>(tank, share));
+                mayGive += share;
+            }
+
+            foreach (var tank in To.Tanks)
+            {
+                if (TankUse.GasOf(tank) != what || !TankUse.Takes(tank, what))
+                    continue;
+                var room = tank.Capacity - TankUse.Held(tank);
+                if (room <= 0)
+                    continue;
+                hasRoom = true;
+                var share = Math.Min(room, flows.MayTake(tank));
+                if (share <= 0)
+                    continue;
+                _takers.Add(new KeyValuePair<IMyGasTank, double>(tank, share));
+                mayTake += share;
+            }
+
+            if (!hasGas || !hasRoom)
+                return GasStep.Nowhere;
+            var moved = Math.Min(amount, Math.Min(mayGive, mayTake));
+            if (moved <= 0)
+                return GasStep.Paced;
+            var counts = _network.Counts;
+            counts.GasSteps++;
+            var started = System.Diagnostics.Stopwatch.GetTimestamp();
+            foreach (var giver in _givers)
+            {
+                var tank = giver.Key;
+                tank.ChangeFilledRatio(Math.Max(0, (TankUse.Held(tank) - giver.Value / mayGive * moved) / tank.Capacity), true);
+                flows.Gave(tank);
+            }
+
+            foreach (var taker in _takers)
+            {
+                var tank = taker.Key;
+                tank.ChangeFilledRatio(Math.Min(1, (TankUse.Held(tank) + taker.Value / mayTake * moved) / tank.Capacity), true);
+                flows.Took(tank);
+            }
+
+            counts.TransferTicks += System.Diagnostics.Stopwatch.GetTimestamp() - started;
+            var left = Remaining(what) - moved;
+            if (left >= Floor(what))
+                PromiseOf(what, left);
+            else
+                Unpromise(what);
+            _moved(this);
+            CountDown(what, moved);
+            return GasStep.Moved;
         }
 
         // The first stack of what holding at least a unit: a dust-sized remainder would move nothing, and read as a refusal.

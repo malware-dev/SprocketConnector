@@ -7,21 +7,28 @@ namespace SprocketConnector.Moving
 {
     /// <summary>How much of an item one connector's lists let move to another's, from what each construct holds.</summary>
     /// <remarks>
-    ///     Items only: gases are set on their tanks, outside these rules, in stage 5. A total gives or takes up to its amount,
-    ///     and is counted down by what each transfer moved (<see cref="CountDown" />), so no total is ever sent twice. Each
-    ///     item's kind is passed in, worked out once by the caller from the game's definitions.
+    ///     A total gives or takes up to its amount, and is counted down by what each transfer moved (<see cref="CountDown" />),
+    ///     so no total is ever sent twice. Each item's kind is passed in, worked out once by the caller from the game's
+    ///     definitions. A gas is held in litres; its stock level and hold back are percentages of a capacity in litres, the
+    ///     construct's joined tanks of it when full, and its total is litres.
     /// </remarks>
     public static class TransferRules
     {
         /// <summary>No limit: what a request with no stock level wants.</summary>
         public const double NoLimit = double.PositiveInfinity;
 
+        // A capacity standing for any: judging from the lists alone, a gas's percentages compare as they are.
+        const double AnyCapacity = double.MaxValue;
+
+        // The least of a gas a total moves: the screen gives gas totals in whole litres.
+        const double LeastLitres = 1;
+
         /// <summary>
         ///     Counts the total <paramref name="list" /> holds for <paramref name="what" /> down by <paramref name="moved" />,
         ///     removing it once used up; returns true if the list changed.
         /// </summary>
         /// <remarks>Only an item's own entry holds a total: a whole kind moves all or nothing.</remarks>
-        public static bool CountDown(TransferList list, MyDefinitionId what, double moved)
+        public static bool CountDown(TransferList list, MyDefinitionId what, ItemKind kind, double moved)
         {
             var entry = list.Find(what);
             if (entry == null || entry.Limit != EntryLimit.Total || moved <= 0)
@@ -32,18 +39,20 @@ namespace SprocketConnector.Moving
             // Used up, it goes. Beside its whole kind, which only a saved setup holds, the kind then covers the item, as the
             // list says (decided 2026-11-24, for Mal to confirm).
             // So is a remainder the game's fixed-point numbers round to nothing: no transfer could ever move it.
-            if (entry.Amount < ConnectorSetup.LeastAmount || (double)(MyFixedPoint)entry.Amount <= 0)
+            // A gas total below a litre is used up too: no gas move is made for less.
+            if (entry.Amount < ConnectorSetup.LeastAmount || (double)(MyFixedPoint)entry.Amount <= 0 || (kind == ItemKind.Gas && entry.Amount < LeastLitres))
                 list.Entries.Remove(entry);
             return true;
         }
 
         /// <summary>
         ///     Returns how much of <paramref name="what" />, of <paramref name="kind" />, a connector whose offer list is
-        ///     <paramref name="offers" /> gives, its construct holding <paramref name="held" />.
+        ///     <paramref name="offers" /> gives, its construct holding <paramref name="held" />, of a gas
+        ///     <paramref name="capacity" /> when full.
         /// </summary>
-        public static double Offered(TransferList offers, MyDefinitionId what, ItemKind kind, double held)
+        public static double Offered(TransferList offers, MyDefinitionId what, ItemKind kind, double held, double capacity = 0)
         {
-            if (kind == ItemKind.Gas || held <= 0)
+            if (held <= 0)
                 return 0;
             var entry = EntryFor(offers, what, kind);
             if (entry == null)
@@ -58,7 +67,7 @@ namespace SprocketConnector.Moving
                     return offers.IsAllExcept ? 0 : held;
                 case EntryLimit.Stock:
                     // Hold back: everything above the amount.
-                    return Math.Max(0, held - entry.Amount);
+                    return Math.Max(0, held - Level(entry, kind, capacity));
                 case EntryLimit.Total:
                     // Up to what is left of the total; an all-except list never holds one.
                     return offers.IsAllExcept ? 0 : Math.Min(held, Math.Max(0, entry.Amount));
@@ -69,13 +78,11 @@ namespace SprocketConnector.Moving
 
         /// <summary>
         ///     Returns how much of <paramref name="what" />, of <paramref name="kind" />, a connector whose request list is
-        ///     <paramref name="requests" /> takes, its construct holding <paramref name="held" />; <see cref="NoLimit" /> for
-        ///     as much as fits.
+        ///     <paramref name="requests" /> takes, its construct holding <paramref name="held" />, of a gas
+        ///     <paramref name="capacity" /> when full; <see cref="NoLimit" /> for as much as fits.
         /// </summary>
-        public static double Wanted(TransferList requests, MyDefinitionId what, ItemKind kind, double held)
+        public static double Wanted(TransferList requests, MyDefinitionId what, ItemKind kind, double held, double capacity = 0)
         {
-            if (kind == ItemKind.Gas)
-                return 0;
             var entry = EntryFor(requests, what, kind);
             if (entry == null)
                 return requests.IsAllExcept ? NoLimit : 0;
@@ -88,7 +95,7 @@ namespace SprocketConnector.Moving
                     return requests.IsAllExcept ? 0 : NoLimit;
                 case EntryLimit.Stock:
                     // A stock level: what is short of it.
-                    return Math.Max(0, entry.Amount - held);
+                    return Math.Max(0, Level(entry, kind, capacity) - held);
                 case EntryLimit.Total:
                     // Up to what is left of the total, whatever is held; an all-except list never holds one.
                     return requests.IsAllExcept ? 0 : Math.Max(0, entry.Amount);
@@ -100,12 +107,14 @@ namespace SprocketConnector.Moving
         /// <summary>
         ///     Returns how much of <paramref name="what" />, of <paramref name="kind" />, moves from a connector setup
         ///     <paramref name="from" />, its construct holding <paramref name="heldFrom" />, to one set up as
-        ///     <paramref name="to" />, its construct holding <paramref name="heldTo" />, before what fits is known.
+        ///     <paramref name="to" />, its construct holding <paramref name="heldTo" />, before what fits is known; for a gas,
+        ///     the two constructs' joined tanks hold <paramref name="capacityFrom" /> and <paramref name="capacityTo" /> when full.
         /// </summary>
         /// <remarks>A counted item moves in whole units.</remarks>
-        public static double Amount(ConnectorSetup from, ConnectorSetup to, MyDefinitionId what, ItemKind kind, double heldFrom, double heldTo)
+        public static double Amount(ConnectorSetup from, ConnectorSetup to, MyDefinitionId what, ItemKind kind, double heldFrom, double heldTo,
+            double capacityFrom = 0, double capacityTo = 0)
         {
-            var amount = Math.Min(Offered(from.Offers, what, kind, heldFrom), Wanted(to.Requests, what, kind, heldTo));
+            var amount = Math.Min(Offered(from.Offers, what, kind, heldFrom, capacityFrom), Wanted(to.Requests, what, kind, heldTo, capacityTo));
             if (ItemKinds.IsCounted(kind))
                 amount = Math.Floor(amount);
             return amount > 0 ? amount : 0;
@@ -125,7 +134,7 @@ namespace SprocketConnector.Moving
 
         /// <summary>Returns true if the lists ever let <paramref name="what" /> go from a connector set up as <paramref name="from" /> to one set up as <paramref name="to" />: offered from as much as can be held, wanted from none.</summary>
         public static bool Allows(ConnectorSetup from, ConnectorSetup to, MyDefinitionId what, ItemKind kind) =>
-            Amount(from, to, what, kind, double.MaxValue, 0) > 0;
+            Amount(from, to, what, kind, double.MaxValue, 0, AnyCapacity, AnyCapacity) > 0;
 
         /// <summary>
         ///     Returns true if a construct passes <paramref name="what" /> on, in by a connector set up as <paramref name="arriving" />
@@ -142,7 +151,7 @@ namespace SprocketConnector.Moving
 
         static double GivesAbove(TransferList offers, MyDefinitionId what, ItemKind kind)
         {
-            if (Offered(offers, what, kind, double.MaxValue) <= 0)
+            if (Offered(offers, what, kind, double.MaxValue, AnyCapacity) <= 0)
                 return double.PositiveInfinity;
             var entry = EntryFor(offers, what, kind);
             return entry != null && !entry.IsKind && entry.Limit == EntryLimit.Stock ? entry.Amount : 0;
@@ -150,11 +159,14 @@ namespace SprocketConnector.Moving
 
         static double WantsBelow(TransferList requests, MyDefinitionId what, ItemKind kind)
         {
-            if (Wanted(requests, what, kind, 0) <= 0)
+            if (Wanted(requests, what, kind, 0, AnyCapacity) <= 0)
                 return 0;
             var entry = EntryFor(requests, what, kind);
             return entry != null && !entry.IsKind && entry.Limit == EntryLimit.Stock ? entry.Amount : double.PositiveInfinity;
         }
+
+        // A stock level or hold back in what is held: an item's own amount, a gas's percentage of the capacity.
+        static double Level(TransferEntry entry, ItemKind kind, double capacity) => kind == ItemKind.Gas ? entry.Amount / 100 * capacity : entry.Amount;
 
         // An item's own entry wins over its kind's, where a setup read from storage holds both.
         static TransferEntry EntryFor(TransferList list, MyDefinitionId what, ItemKind kind) => list.Find(what) ?? list.Find(kind);
