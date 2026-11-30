@@ -9,6 +9,7 @@ using Lumel.Windows;
 using Mal.MdkModMixin.Network;
 using Sandbox.ModAPI;
 using Sandbox.ModAPI.Interfaces.Terminal;
+using SprocketConnector.Admin;
 using SprocketConnector.Automation;
 using SprocketConnector.Moving;
 using SprocketConnector.Setup;
@@ -30,6 +31,9 @@ namespace SprocketConnector
 
         // The id of the terminal button that opens the setup screen; fixed once released, as players' scripts may name it.
         const string SetupButtonId = "ConnectorExchange_Setup";
+
+        // The id of the terminal button that opens the admin window; fixed once released, as players' scripts may name it.
+        const string AdminButtonId = "ConnectorExchange_Admin";
 
         // The ids of the terminal checkboxes; fixed once released, as players' scripts name them.
         const string KeepClearId = "ConnectorExchange_KeepClear";
@@ -67,6 +71,8 @@ namespace SprocketConnector
         public ExchangingSync Exchanging { get; private set; }
 
         MoveActions _actions;
+        AdminDesk _admin;
+        AdminWindow _adminWindow;    // open on this machine, or null
         SprocketSupport _sprocket;
         Carrier _carrier;    // on the server, once the world has had a move under way
         bool _carrierFailed;
@@ -75,15 +81,18 @@ namespace SprocketConnector
         public override void LoadData()
         {
             Instance = this;
-            _channel = ExchangingSync.Carry(MoveActions.Carry(SetupHolds.Carry(SetupSync.Carry(NetworkChannel.Create(GetType()))))).Build();
+            _channel = AdminDesk.Carry(ExchangingSync.Carry(MoveActions.Carry(SetupHolds.Carry(SetupSync.Carry(NetworkChannel.Create(GetType())))))).Build();
             _holds = new SetupHolds(_channel, id => _open.ContainsKey(id));
+            MovingSettings settings = null;
             if (NetworkChannel.Network.IsServer)
             {
                 Groups = new SetupGroups();
-                var settings = new MovingSettings();
+                settings = new MovingSettings();
                 settings.Load();
                 Jobs = new MoveJobs(settings.MillisecondsPerTick);
             }
+
+            _admin = new AdminDesk(_channel, Jobs, settings);
 
             Sync = new SetupSync(_channel, _holds, Groups);
             _actions = new MoveActions(_channel, Jobs);
@@ -165,6 +174,15 @@ namespace SprocketConnector
             button.Action = block => Instance?.OpenSetup(ReadyOf(block));
             MyAPIGateway.TerminalControls.AddControl<IMyShipConnector>(button);
 
+            // Shown only to an admin with creative tools on; asked as the terminal draws, as the game raises nothing when
+            // creative tools or a player's rank change. The server checks the rank again on every ask.
+            var admin = MyAPIGateway.TerminalControls.CreateControl<IMyTerminalControlButton, IMyShipConnector>(AdminButtonId);
+            admin.Title = Texts.Id("SprocketConnector.Terminal.Admin");
+            admin.Tooltip = Texts.Id("SprocketConnector.Terminal.AdminTip");
+            admin.Visible = block => Instance?._workspace != null && AdminDesk.IsAllowed;
+            admin.Action = block => Instance?.OpenAdmin();
+            MyAPIGateway.TerminalControls.AddControl<IMyShipConnector>(admin);
+
             AddSwitch(KeepClearId, SetupSwitch.KeepClear, "SprocketConnector.Terminal.KeepClear", "SprocketConnector.Terminal.KeepClearTip");
             AddSwitch(AutomaticId, SetupSwitch.Automatic, "SprocketConnector.Terminal.Automatic", "SprocketConnector.Terminal.AutomaticTip");
             MoveActions.AddActions(() => Instance?._actions);
@@ -210,6 +228,7 @@ namespace SprocketConnector
             counts.LongestGroupsTicks = Math.Max(counts.LongestGroupsTicks, sorted - started);
             counts.SyncTicks += ended - moved;
             counts.Timed(ended - started);
+            _admin.Timed(ended - started);
             // Removed from the world, as by a cleanup tool, it is made again: the game saves a removed one no more.
             if (_carrier != null && _carrier.IsGone)
             {
@@ -273,6 +292,7 @@ namespace SprocketConnector
                 MyAPIGateway.Gui.GuiControlRemoved -= OnScreenClosed;
             // Leaving the world: an open screen closes and is let go without sending, as the channel goes with the world.
             _unloading = true;
+            _admin?.Close();
             _workspace?.Dispose();
             _workspace = null;
             _actions?.Close();
@@ -315,6 +335,25 @@ namespace SprocketConnector
                 return;
             connector.Set(which, on);
             Sync.ShareSwitch(connector, which);
+        }
+
+        // One admin window a machine; pressed again while open, it stays as it is.
+        void OpenAdmin()
+        {
+            if (_workspace == null || _adminWindow != null || !AdminDesk.IsAllowed)
+                return;
+            var window = new AdminWindow(_workspace, _admin.AskBudget);
+            Action<AdminStats> show = window.Show;
+            _admin.Told += show;
+            // After the window's own handler, which asks for a budget typed and not yet asked for.
+            window.Closed += reason =>
+            {
+                _admin.Told -= show;
+                _admin.Leave();
+                _adminWindow = null;
+            };
+            _adminWindow = window;
+            _admin.Watch();
         }
 
         // The screen opens only once the server grants it: one player at a time edits a connector's setup.

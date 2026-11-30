@@ -42,8 +42,8 @@ namespace SprocketConnector
         /// <summary>The lists the connector holds itself: read from its storage, or told by the server; on the server, a group not yet sorted takes them.</summary>
         public ConnectorSetup OwnLists => _own;
 
-        /// <summary>Whether whatever lands in the connector's own inventory is moved on to a nearby inventory of its construct.</summary>
-        public bool KeepsClear;
+        /// <summary>Whether whatever lands in the connector's own inventory is moved on to a nearby inventory of its construct; on unless turned off.</summary>
+        public bool KeepsClear = true;
 
         /// <summary>Whether the connector exchanges by itself while locked; on unless turned off.</summary>
         public bool IsAutomatic = true;
@@ -75,7 +75,7 @@ namespace SprocketConnector
             var keepsLists = Group != null ? Group.Hero == this && !Group.Setup.IsEmpty : _hasOwnLists;
             var stored = keepsLists ? Setup.ToStored() : new StoredSetup();
             stored.Group = GroupNames.IsDefault(GroupName) ? null : GroupName;
-            stored.KeepsClear = KeepsClear;
+            stored.IsKeepClearOff = !KeepsClear;
             stored.IsManual = !IsAutomatic;
             return stored;
         }
@@ -84,7 +84,7 @@ namespace SprocketConnector
         public void Load(StoredSetup stored)
         {
             GroupName = GroupNames.Clean(stored?.Group);
-            KeepsClear = stored?.KeepsClear ?? false;
+            KeepsClear = !(stored?.IsKeepClearOff ?? false);
             IsAutomatic = !(stored?.IsManual ?? false);
             _hasOwnLists = stored != null && (stored.Offers != null || stored.Requests != null);
             _own.Load(_hasOwnLists ? stored : null);
@@ -188,7 +188,7 @@ namespace SprocketConnector
             if (_hasReadStorage)
             {
                 var stored = ToStored();
-                if (stored.Group == null && !stored.KeepsClear && !stored.IsManual && stored.Offers == null && stored.Requests == null)
+                if (stored.Group == null && !stored.IsKeepClearOff && !stored.IsManual && stored.Offers == null && stored.Requests == null)
                     Block.Storage.Remove(StorageKey);
                 else
                     Block.Storage[StorageKey] = GameBinary.Pack(stored);

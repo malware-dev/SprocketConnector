@@ -477,4 +477,76 @@ Add anyway?</value>
     <value>Nothing can move right now: the other side is full, or refuses what is left. Trying again.</value>
     <comment>Sprocket: shown while a push or pull waits.</comment>
   </data>
+  <data name="SprocketConnector.Terminal.Admin" xml:space="preserve">
+    <value>Admin...</value>
+    <comment>Terminal button opening the admin window; shown only to an admin with creative tools on.</comment>
+  </data>
+  <data name="SprocketConnector.Terminal.AdminTip" xml:space="preserve">
+    <value>The world's settings for Connector Exchange, and what it costs the server right now.</value>
+    <comment>Tooltip of the terminal button opening the admin window.</comment>
+  </data>
+  <data name="SprocketConnector.Admin.Title" xml:space="preserve">
+    <value>Connector Exchange - Administration</value>
+    <comment>Title of the admin window.</comment>
+  </data>
+  <data name="SprocketConnector.Admin.Budget" xml:space="preserve">
+    <value>Moving budget per tick</value>
+    <comment>Admin window: label of the number box for the milliseconds of each tick the mod may spend moving.</comment>
+  </data>
+  <data name="SprocketConnector.Admin.BudgetTip" xml:space="preserve">
+    <value>How many milliseconds of each tick the mod may spend moving items and gas, from 0.1 to 16. More fills docked ships faster, at more cost to every tick while they fill.</value>
+    <comment>Admin window: tooltip of the moving budget.</comment>
+  </data>
+  <data name="SprocketConnector.Admin.BudgetNote" xml:space="preserve">
+    <value>For the whole world, shared by every exchange. Takes effect at once, and is saved with the world.</value>
+    <comment>Admin window: grey line under the moving budget.</comment>
+  </data>
+  <data name="SprocketConnector.Admin.LastSecond" xml:space="preserve">
+    <value>The last second on the server</value>
+    <comment>Admin window: heading over the readings.</comment>
+  </data>
+  <data name="SprocketConnector.Admin.Waiting" xml:space="preserve">
+    <value>Waiting for the server...</value>
+    <comment>Admin window: shown in each reading until the server first answers.</comment>
+  </data>
+  <data name="SprocketConnector.Admin.Update" xml:space="preserve">
+    <value>Time taken</value>
+    <comment>Admin window: label of the reading of the time the mod's update takes.</comment>
+  </data>
+  <data name="SprocketConnector.Admin.UpdateTip" xml:space="preserve">
+    <value>The time the whole mod took on the server each tick, moving and everything else.</value>
+    <comment>Admin window: tooltip of the time taken.</comment>
+  </data>
+  <data name="SprocketConnector.Admin.UpdateReading" xml:space="preserve">
+    <value>{average} ms a tick on average, {longest} ms at most</value>
+    <comment>Admin window: the time taken. {average} and {longest} are milliseconds.</comment>
+  </data>
+  <data name="SprocketConnector.Admin.Limited" xml:space="preserve">
+    <value>Budget used up</value>
+    <comment>Admin window: label of how many ticks moving stopped with more to do.</comment>
+  </data>
+  <data name="SprocketConnector.Admin.LimitedTip" xml:space="preserve">
+    <value>Ticks in which moving stopped with more to do, its budget spent, and carried on in the next. Now and then is fine; every tick means exchanges wait their turn.</value>
+    <comment>Admin window: tooltip of the budget used up.</comment>
+  </data>
+  <data name="SprocketConnector.Admin.LimitedReading" xml:space="preserve">
+    <value>in {limited} of {ticks} ticks</value>
+    <comment>Admin window: the budget used up. {limited} and {ticks} are counts of ticks.</comment>
+  </data>
+  <data name="SprocketConnector.Admin.Transfers" xml:space="preserve">
+    <value>Transfers</value>
+    <comment>Admin window: label of how many item transfers were tried in the last second.</comment>
+  </data>
+  <data name="SprocketConnector.Admin.TransfersTip" xml:space="preserve">
+    <value>Item transfers tried, each one a search of the conveyor network by the game: the costliest part of moving.</value>
+    <comment>Admin window: tooltip of the transfers.</comment>
+  </data>
+  <data name="SprocketConnector.Admin.Pairs" xml:space="preserve">
+    <value>Docked connectors</value>
+    <comment>Admin window: label of how many connector pairs are locked, and how many of them exchange.</comment>
+  </data>
+  <data name="SprocketConnector.Admin.PairsReading" xml:space="preserve">
+    <value>{exchanging} of {pairs} pairs exchanging</value>
+    <comment>Admin window: the docked connectors. {exchanging} and {pairs} are counts of locked connector pairs.</comment>
+  </data>
 </root>

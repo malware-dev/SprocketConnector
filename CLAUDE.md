@@ -68,7 +68,8 @@ player sets it higher; the thumbnail is shot at that default.
   connectors. So a docked ship's inventories are never this construct's.
 - The inventories taking part are every inventory in the construct's conveyor system (connectors, assemblers,
   refineries, modded blocks), not just cargo containers, because that is how the game works.
-- A connector with no setup behaves exactly as one without this mod.
+- A connector with no setup behaves exactly as one without this mod. The setup here is the offer and request lists
+  (Mal, 2026-11-30: "Without a _filter setup._"); Keep clear, on by default, is not part of it.
 - The setup screen is a separate screen built with Lumel, opened from the connector's terminal (Mal, 2026-11-20: "It's
   the _only_ way to do this").
 - The screen has two tabs, Offers and Requests (Mal, 2026-11-20: tabs rather than two columns), each with its mode and its entries. A limit's choices are single
@@ -105,7 +106,13 @@ player sets it higher; the thumbnail is shot at that default.
   SprocketConnector\SprocketConnector.csproj -Tests SprocketConnector.GameTests\SprocketConnector.GameTests.csproj
   -World "E:\Data\sprocketconnector-gametest-worlds\Scenario - Sprocket Connector - Game Test" -WorkshopId 1 -AppData
   E:\Data\sprocketconnector-client-test`, only while Mal is away from the computer, and tell sprocket-main first.
-- **Keep clear** (Mal, 2026-11-20): a checkbox in the connector's terminal, saved with the setup. Whatever ends up in
+- **The link itself is vanilla** (Mal, 2026-11-30): a docked ship's stockpiling tank draws gas from the station across
+  the lock, and its sorter's Drain all pulls items, both outside the lists. An opt-in to remove Stockpile was considered
+  and dropped ("So would a sorter be." ... "We leave it."): the mod adds a controlled exchange, it does not police what
+  vanilla does across a lock. Trading mode and ownership are the vanilla tools for that.
+- **Keep clear** (Mal, 2026-11-20): a checkbox in the connector's terminal, saved with the setup, on by default (Mal,
+  2026-11-30: "Keep clear should also be on by default"; stored as off, `StoredSetup.IsKeepClearOff`, member 6, as
+  Automatic is; member 1, the old on flag, is retired). Whatever ends up in
   the connector's own inventory is pushed to a nearby inventory on the same construct, on the inventory's change event,
   on the server. Never into a connector, so connectors never pass items back and forth, and not while the connector
   has Collect all on, which pulls items in from the conveyors (overnight choice, for Mal to confirm).
@@ -273,7 +280,10 @@ Moving uses the game's conveyor check (Mal: "Of course it must"), cached and upd
   counts down once for the group; one player at a time holds the group's setup. In the window: "Setup group" with
   Lumel's ComboBox (1.0.0-beta.8) above the tabs, and a grey line "Shared by {count} connectors on {construct}" or
   "Used by this connector only" (Mal: "This can work"). The game's block groups were considered and dropped: a
-  connector can be in several, made for other reasons. Keep clear and Automatic stay per connector (Mal: "1 Per
+  connector can be in several, made for other reasons. Every connector sharing Default from the start is kept for now,
+  with Mal unsure it is the right default (2026-11-30: "is that a good default? I honestly don't know right now. ...
+  We'll keep it this way for now"): changing one connector's setup changes every connector of its construct still in
+  Default. Keep clear and Automatic stay per connector (Mal: "1 Per
   connector, yes"); a group shares only the lists.
   As built: the server alone sorts groups (`Setup/SetupGroups.cs`, `SetupGroup.cs`, `GroupNames.cs`), on the tick after a
   connector comes or goes or the game regroups a construct holding one; on the server `ConnectorBlock.Setup` is the
@@ -382,6 +392,15 @@ section holds.
   server admins to adjust that setting"): `ConnectorExchange.ini` in the mod's storage of the world, `[Moving]`
   `millisecondsPerTick`, 0.1 to 16, read on the server as the world loads and written there with its default where
   missing (`Moving/MovingSettings.cs`). Persisted, never to change: the file's name, section and key.
+  **Admin window** (Mal, 2026-11-30, as Sprocket and LINK have one): an "Admin..." button in the connector's terminal
+  (`ConnectorExchange_Admin`, fixed once released; no toolbar action), shown only to an admin, or higher, with creative
+  tools on or in a creative world (`AdminDesk.IsAllowed`, the test Sprocket and LINK use; the game tells a mod of
+  creative tools only through copy and paste being on). The server takes an ask only from a player ranked admin. The
+  window (`Admin/`) sets the budget in a number box (Mal: "Number box"), taken at once and written to the ini, and shows
+  the server's last second, told once a second only while an admin watches: the mod's update time (average and
+  longest), the ticks moving stopped with work left (`WorkCounts.Limited`), transfers tried, and locked pairs and how
+  many exchange. Mal on the stats: "a great idea for _all_ these mods. Spread it!" (told to sprocket-main and LINK).
+  Not yet run in the game; `SprocketConnector.Shots` draws it (`admin.png`, `admin-waiting.png`).
 
 ## Push and pull (agreed 2026-11-21)
 
@@ -555,6 +574,10 @@ section holds.
    import path then. The path import is for building only: before a Bleeding Edge with stage 6 goes out, the API's
    package is published and the mod takes it from there (Mal, 2026-11-29: "obviously the package will need to be
    published too"), and Sprocket's side reaches players. Mal wants stage 6 in the first publicized Bleeding Edge.
+   **Keep the Workshop page in step** (Mal, 2026-11-30): its Sprocket section says the mod API is still being developed
+   and that more is planned, such as changing a connector's offers and requests from programs. Whenever Sprocket
+   support gains or changes a function, update that section and this note, and drop the "planned" line once what it
+   names is built.
    Game tested 2026-11-29 in the client (`SprocketGameTest`, `-Only sprocket`, on the world the world writer makes with
    `--sprocket` and an appdata holding Sprocket's local Bleeding Edge build): all 6 pass. Docking starts a program's
    sequence, its push completes, a push from a station offering nothing fails `nothing_listed` into the program's catch,

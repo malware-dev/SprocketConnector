@@ -34,6 +34,9 @@ namespace SprocketConnector.Moving
         /// <summary>How many times one type's loops were searched for.</summary>
         public long LoopSearches;
 
+        /// <summary>How many ticks the work stopped with more to do, its time or its searches spent.</summary>
+        public long Limited;
+
         /// <summary>How many session updates were timed.</summary>
         public long Updates;
 

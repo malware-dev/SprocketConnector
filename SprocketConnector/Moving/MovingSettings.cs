@@ -6,11 +6,11 @@ using VRage.Utils;
 
 namespace SprocketConnector.Moving
 {
-    /// <summary>The server's settings for moving items, which a server admin may change in the world's storage.</summary>
+    /// <summary>The server's settings for moving items, which a server admin may change in the world's storage or in the game.</summary>
     /// <remarks>
     ///     Persisted: ConnectorExchange.ini in the mod's storage of the world, a [Moving] section with millisecondsPerTick, a
     ///     number from 0.1 to 16. Read on the server as the world loads, and written there with every setting it lacks, so an
-    ///     admin finds the file with its defaults; a change takes effect as the world next loads.
+    ///     admin finds the file with its defaults; written again as an admin changes a setting in the game.
     /// </remarks>
     public class MovingSettings
     {
@@ -32,8 +32,14 @@ namespace SprocketConnector.Moving
         /// <summary>The most milliseconds of a tick an admin may give moving: a whole tick at 60 a second.</summary>
         public const double MostMillisecondsPerTick = 16;
 
+        // The file as read, so a change writes back whatever else an admin put in it.
+        MyIni _ini = new MyIni();
+
         /// <summary>How many milliseconds of a tick moving may take, all together, after its first step.</summary>
         public double MillisecondsPerTick { get; private set; } = DefaultMillisecondsPerTick;
+
+        /// <summary>Returns <paramref name="milliseconds" /> within the least and most an admin may give moving.</summary>
+        public static double Bounded(double milliseconds) => Math.Max(LeastMillisecondsPerTick, Math.Min(MostMillisecondsPerTick, milliseconds));
 
         /// <summary>Reads the settings from the world's storage, and writes back any it lacks; on the server only.</summary>
         public void Load()
@@ -60,19 +66,30 @@ namespace SprocketConnector.Moving
                 return;
             }
 
+            _ini = ini;
             var isComplete = ini.ContainsKey(Section, BudgetKey);
-            var budget = ini.Get(Section, BudgetKey).ToDouble(DefaultMillisecondsPerTick);
-            MillisecondsPerTick = Math.Max(LeastMillisecondsPerTick, Math.Min(MostMillisecondsPerTick, budget));
-            if (isComplete)
-                return;
+            MillisecondsPerTick = Bounded(ini.Get(Section, BudgetKey).ToDouble(DefaultMillisecondsPerTick));
+            if (!isComplete)
+                Write();
+        }
 
-            ini.Set(Section, BudgetKey, MillisecondsPerTick.ToString(CultureInfo.InvariantCulture));
-            ini.SetComment(Section, BudgetKey, " How many milliseconds of each tick the mod may spend moving items, from 0.1 to 16."
-                + "\n More fills docked ships faster, at more cost to every tick while they fill. Read as the world loads.");
+        /// <summary>Sets how many milliseconds of a tick moving may take, within its bounds, and writes it to the world's storage; on the server only.</summary>
+        public void ChangeMillisecondsPerTick(double milliseconds)
+        {
+            MillisecondsPerTick = Bounded(milliseconds);
+            Write();
+        }
+
+        void Write()
+        {
+            _ini.Set(Section, BudgetKey, MillisecondsPerTick.ToString(CultureInfo.InvariantCulture));
+            _ini.SetComment(Section, BudgetKey, " How many milliseconds of each tick the mod may spend moving items, from 0.1 to 16."
+                + "\n More fills docked ships faster, at more cost to every tick while they fill. Read as the world loads;"
+                + "\n an admin may also change it in the game, from a connector's terminal.");
             try
             {
-                using (var writer = files.WriteFileInWorldStorage(File, typeof(MovingSettings)))
-                    writer.Write(ini.ToString());
+                using (var writer = MyAPIGateway.Utilities.WriteFileInWorldStorage(File, typeof(MovingSettings)))
+                    writer.Write(_ini.ToString());
             }
             catch (Exception trouble)
             {

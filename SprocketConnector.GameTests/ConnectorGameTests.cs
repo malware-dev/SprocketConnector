@@ -43,6 +43,15 @@ namespace SprocketConnector.GameTests
                 yield break;
             }
 
+            // The admin window alone, while it is new.
+            if (GameTestRun.Variable("ONLY") == "admin")
+            {
+                var admin = new AdminGameTest(run.Report).Run();
+                while (admin.MoveNext())
+                    yield return admin.Current;
+                yield break;
+            }
+
             // The mod through Sprocket, only when asked for: it needs the world with Sprocket loaded.
             if (GameTestRun.Variable("ONLY") == "sprocket")
             {

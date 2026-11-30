@@ -36,7 +36,7 @@
     <!-- Lumel, compiled here from its source package as the mod compiles it, and the game's screen drawn on a desktop. The
          version is kept the same as the mod's, and handed to the program, which reads Lumel's pictures from the package. -->
     <PropertyGroup>
-        <LumelVersion>1.0.0-beta.9</LumelVersion>
+        <LumelVersion>1.0.0-beta.10</LumelVersion>
     </PropertyGroup>
     <ItemGroup>
         <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
@@ -56,5 +56,7 @@
         <Compile Include="..\SprocketConnector\Setup\ConnectorSetup.cs;..\SprocketConnector\Setup\TransferList.cs;..\SprocketConnector\Setup\TransferEntry.cs;..\SprocketConnector\Setup\EntryLimit.cs;..\SprocketConnector\Setup\ItemKind.cs;..\SprocketConnector\Setup\ItemKinds.cs;..\SprocketConnector\Setup\SetupSwitch.cs;..\SprocketConnector\Setup\StoredSetup.cs;..\SprocketConnector\Setup\StoredList.cs;..\SprocketConnector\Setup\StoredEntry.cs;..\SprocketConnector\Setup\GroupNames.cs;..\SprocketConnector\Setup\SetupView.cs;..\SprocketConnector\Setup\GroupView.cs;..\SprocketConnector\Setup\GroupLookupSays.cs"
                  Link="Setup\%(Filename)%(Extension)" />
         <Compile Include="..\SprocketConnector\GameBinary.cs" Link="GameBinary.cs" />
+        <Compile Include="..\SprocketConnector\Admin\AdminWindow*.cs;..\SprocketConnector\Admin\AdminStats.cs" Link="Admin\%(Filename)%(Extension)" />
+        <Compile Include="..\SprocketConnector\Moving\MovingSettings.cs" Link="Moving\%(Filename)%(Extension)" />
     </ItemGroup>
 </Project>

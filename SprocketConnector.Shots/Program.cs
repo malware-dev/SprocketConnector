@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using Lumel.Screens;
 using Lumel.Sim;
+using SprocketConnector.Admin;
 using SprocketConnector.Setup;
 using SprocketConnector.SetupScreen;
 using VRage.Game;
@@ -110,6 +111,24 @@ namespace SprocketConnector.Shots
             }
 
             Save(Path.Combine(folder, "picker-replace.png"), content, workspace);
+
+            // The admin window before the server's first answer, and with a busy second shown.
+            workspace = new Workspace();
+            new AdminWindow(workspace, delegate { });
+            Save(Path.Combine(folder, "admin-waiting.png"), content, workspace);
+            workspace = new Workspace();
+            new AdminWindow(workspace, delegate { }).Show(new AdminStats
+            {
+                MillisecondsPerTick = 1,
+                AverageMilliseconds = 1.34f,
+                LongestMilliseconds = 4.71f,
+                Ticks = 60,
+                LimitedTicks = 52,
+                Transfers = 588,
+                DockedPairs = 40,
+                ExchangingPairs = 37
+            });
+            Save(Path.Combine(folder, "admin.png"), content, workspace);
         }
 
         // A view of Station Alpha's groups, with the connector in name, shared by members.

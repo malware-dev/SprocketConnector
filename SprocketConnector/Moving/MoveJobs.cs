@@ -58,12 +58,10 @@ namespace SprocketConnector.Moving
         bool _hasPressed;
         bool _watchesFactions;
 
-        readonly double _millisecondsPerTick;
-
         /// <summary>Initializes the work, which may take <paramref name="millisecondsPerTick" /> of a tick after its first step; on the server only.</summary>
         public MoveJobs(double millisecondsPerTick)
         {
-            _millisecondsPerTick = millisecondsPerTick;
+            MillisecondsPerTick = millisecondsPerTick;
             Walks = new ConstructWalks(Counts);
             _kindOf = KindOf;
             _due = Due;
@@ -100,6 +98,26 @@ namespace SprocketConnector.Moving
 
         /// <summary>Whether a press was ever made or saved presses wait to be taken up: what the world's save must have a carrier for.</summary>
         public bool HasMoves => _hasPressed || _resumed.Count > 0;
+
+        /// <summary>How many milliseconds of a tick the work may take, all together, after its first step.</summary>
+        public double MillisecondsPerTick { get; set; }
+
+        /// <summary>How many connector pairs are locked to each other.</summary>
+        public int DockedPairs => _pairs.Count;
+
+        /// <summary>Returns how many locked pairs are exchanging now, in either direction.</summary>
+        /// <remarks>A pass over every locked pair.</remarks>
+        public int ExchangingPairs()
+        {
+            var exchanging = 0;
+            foreach (var pair in _pairs.Values)
+            {
+                if (pair.A.IsExchanging)
+                    exchanging++;
+            }
+
+            return exchanging;
+        }
 
         // Has job stepped from the next tick on, as it has work sooner than it last said.
         void Due(IJob job)
@@ -175,7 +193,7 @@ namespace SprocketConnector.Moving
             // spends any. Work not due now goes back on the timetable.
             var searches = SearchesPerTick;
             var idle = 0;
-            var until = Stopwatch.GetTimestamp() + (long)(_millisecondsPerTick * Stopwatch.Frequency / 1000);
+            var until = Stopwatch.GetTimestamp() + (long)(MillisecondsPerTick * Stopwatch.Frequency / 1000);
             var isFirst = true;
             while (searches > 0 && _active.Count > 0 && idle < _active.Count && (isFirst || Stopwatch.GetTimestamp() < until))
             {
@@ -204,6 +222,10 @@ namespace SprocketConnector.Moving
 
                 _turn++;
             }
+
+            // Stopped with work left: the budget or the searches ran out.
+            if (_active.Count > 0 && idle < _active.Count)
+                Counts.Limited++;
         }
 
         // A step that throws has its job rest, logged, rather than taking the server down with it every tick.
