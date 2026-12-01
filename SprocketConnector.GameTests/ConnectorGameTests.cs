@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using Mal.SeScenario.GameTests;
+using Sandbox.ModAPI;
 
 namespace SprocketConnector.GameTests
 {
@@ -13,6 +14,53 @@ namespace SprocketConnector.GameTests
         /// <inheritdoc />
         protected override IEnumerator<int> Run(GameTestRun run)
         {
+            // GameTestTime counts 30 plugin updates a second, but the dedicated server calls a plugin every frame (2026-12-01: a
+            // wait of 120 updates was 121 frames and 2.01 s), so each wait lasts until the game's own frames, 60 a second, have passed.
+            var tests = Tests(run);
+            while (tests.MoveNext())
+            {
+                var until = MyAPIGateway.Session.GameplayFrameCounter + tests.Current * 60 / GameTestTime.PerSecond;
+                while (MyAPIGateway.Session.GameplayFrameCounter < until)
+                    yield return 1;
+            }
+        }
+
+        readonly System.Collections.Generic.HashSet<object> _toldBoxes = new System.Collections.Generic.HashSet<object>();
+
+        /// <inheritdoc />
+        /// <remarks>Writes the text of each message box the game opens to the report, once, as one that stops a run asks nothing anyone sees.</remarks>
+        protected override void EveryUpdate()
+        {
+            if (Sandbox.Engine.Platform.Game.IsDedicated)
+                return;
+            foreach (var screen in Sandbox.Graphics.GUI.MyScreenManager.Screens)
+            {
+                if (!(screen is Sandbox.Graphics.GUI.MyGuiScreenMessageBox) || !_toldBoxes.Add(screen))
+                    continue;
+                var words = new System.Collections.Generic.List<string>();
+                foreach (var field in screen.GetType().GetFields(System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance))
+                {
+                    var value = field.GetValue(screen);
+                    if (value is string || value is System.Text.StringBuilder)
+                        words.Add($"{field.Name}: {value}");
+                }
+
+                System.IO.File.AppendAllText(GameTestRun.Variable("REPORT"), $"NOTE a message box opened: {string.Join(" | ", words)}\r\n");
+            }
+        }
+
+        // The tests, in the order they run.
+        IEnumerator<int> Tests(GameTestRun run)
+        {
+            // A client joined to the dedicated server, from Run-JoinedTests.ps1: each machine plays its own part.
+            if (run.Phase == "joined")
+            {
+                var joined = run.IsClient ? new JoinedClientGameTest(run).Run() : new JoinedServerGameTest(run).Run();
+                while (joined.MoveNext())
+                    yield return joined.Current;
+                yield break;
+            }
+
             // The thumbnail's picture, only when asked for: it checks nothing.
             if (GameTestRun.Variable("ONLY") == "thumbnail")
             {

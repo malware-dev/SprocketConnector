@@ -30,8 +30,9 @@
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>
-    <PackageReference Include="Mal.MdkModMixin.Lumel" Version="1.0.0-beta.10" />
+    <PackageReference Include="Mal.MdkModMixin.Lumel" Version="1.0.0-beta.14" />
     <PackageReference Include="Mal.MdkModMixin.Network" Version="1.0.1" />
+    <PackageReference Include="Mal.MdkModMixin.SprocketModSupport" Version="1.0.0-beta.2" />
     <PackageReference Include="Mal.Mdk2.References" Version="2.2.9">
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
@@ -50,9 +51,4 @@
     </AdditionalFiles>
     <None Remove="LICENSE.txt" />
   </ItemGroup>
-  <!-- Sprocket's mod support, shared from Sprocket's expression-drag worktree, the copy its package will be made from, until it ships as Mal.MdkModMixin.SprocketModSupport. -->
-  <PropertyGroup>
-    <SprocketModSupportDir Condition="'$(SprocketModSupportDir)' == ''">D:\Space Engineers\Mods\Sprocket\.claude\worktrees\expression-drag\src\Sprocket.ModSupport\</SprocketModSupportDir>
-  </PropertyGroup>
-  <Import Project="$(SprocketModSupportDir)Sprocket.ModSupport.projitems" Label="Shared" />
 </Project>

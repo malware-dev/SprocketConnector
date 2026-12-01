@@ -21,13 +21,37 @@ namespace SprocketConnector.GameTests
             var connectorType = connector.GetType();
             var mod = connectorType.Assembly;
             var setupType = mod.GetType("SprocketConnector.Setup.ConnectorSetup", true);
+            connectorType.GetField("IsAutomatic").SetValue(connector, true);
+            connectorType.GetField("KeepsClear").SetValue(connector, false);
+            string group;
+            var setup = Read(mod, text, connector, out group);
+
+            // Into the group as the setup screen puts it there, its lists then the group's.
+            var session = mod.GetType("SprocketConnector.ConnectorSession", true).GetProperty("Instance").GetValue(null);
+            var groups = session.GetType().GetProperty("Groups").GetValue(session);
+            var setupGroup = groups.GetType().GetMethod("Move").Invoke(groups, new[] { connector, group, setup });
+            var groupSetup = setupGroup.GetType().GetProperty("Setup").GetValue(setupGroup);
+            var stored = setupType.GetMethod("ToStored").Invoke(setup, null);
+            setupType.GetMethod("Load").Invoke(groupSetup, new[] { stored });
+            setupGroup.GetType().GetProperty("HasLists").SetValue(setupGroup, true);
+        }
+
+        /// <summary>Returns the lists <paramref name="text" /> describes, as a ConnectorSetup of the mod's assembly <paramref name="mod" />; its other lines are left out.</summary>
+        public static object Lists(Assembly mod, string text)
+        {
+            string group;
+            return Read(mod, text, null, out group);
+        }
+
+        // The lists text describes, setting the switches it names on connector where one is given; throws on a line it cannot read.
+        static object Read(Assembly mod, string text, object connector, out string group)
+        {
+            var setupType = mod.GetType("SprocketConnector.Setup.ConnectorSetup", true);
             var entryType = mod.GetType("SprocketConnector.Setup.TransferEntry", true);
             var limitType = mod.GetType("SprocketConnector.Setup.EntryLimit", true);
             var kindType = mod.GetType("SprocketConnector.Setup.ItemKind", true);
             var setup = Activator.CreateInstance(setupType);
-            var group = "Default";
-            connectorType.GetField("IsAutomatic").SetValue(connector, true);
-            connectorType.GetField("KeepsClear").SetValue(connector, false);
+            group = "Default";
             foreach (var raw in text.Split('\n'))
             {
                 var line = raw.TrimEnd('\r');
@@ -35,13 +59,13 @@ namespace SprocketConnector.GameTests
                     continue;
                 if (line == "manual")
                 {
-                    connectorType.GetField("IsAutomatic").SetValue(connector, false);
+                    connector?.GetType().GetField("IsAutomatic").SetValue(connector, false);
                     continue;
                 }
 
                 if (line == "keep clear")
                 {
-                    connectorType.GetField("KeepsClear").SetValue(connector, true);
+                    connector?.GetType().GetField("KeepsClear").SetValue(connector, true);
                     continue;
                 }
 
@@ -81,14 +105,7 @@ namespace SprocketConnector.GameTests
                 ((IList)list.GetType().GetField("Entries").GetValue(list)).Add(entry);
             }
 
-            // Into the group as the setup screen puts it there, its lists then the group's.
-            var session = mod.GetType("SprocketConnector.ConnectorSession", true).GetProperty("Instance").GetValue(null);
-            var groups = session.GetType().GetProperty("Groups").GetValue(session);
-            var setupGroup = groups.GetType().GetMethod("Move").Invoke(groups, new[] { connector, group, setup });
-            var groupSetup = setupGroup.GetType().GetProperty("Setup").GetValue(setupGroup);
-            var stored = setupType.GetMethod("ToStored").Invoke(setup, null);
-            setupType.GetMethod("Load").Invoke(groupSetup, new[] { stored });
-            setupGroup.GetType().GetProperty("HasLists").SetValue(setupGroup, true);
+            return setup;
         }
 
         /// <summary>Returns how many entries <paramref name="setup" />, the mod's ConnectorSetup, holds in its offers and requests together.</summary>

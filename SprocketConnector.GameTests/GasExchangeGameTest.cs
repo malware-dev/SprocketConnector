@@ -79,8 +79,13 @@ namespace SprocketConnector.GameTests
                 for (var waited = 0; waited < 4 && Held(shipTank) <= 0; waited++)
                     yield return GameTestTime.PerSecond;
                 var startedAt = Held(shipTank);
+                var playedAt = MyAPIGateway.Session.ElapsedPlayTime;
+                var framedAt = MyAPIGateway.Session.GameplayFrameCounter;
+                var clockAt = DateTime.UtcNow;
                 yield return 4 * GameTestTime.PerSecond;
                 var inFour = Held(shipTank) - startedAt;
+                _report.Note($"gas: the 4 s wait took {(MyAPIGateway.Session.ElapsedPlayTime - playedAt).TotalSeconds:0.00} s of game time, "
+                    + $"{MyAPIGateway.Session.GameplayFrameCounter - framedAt} frames and {(DateTime.UtcNow - clockAt).TotalSeconds:0.00} s of the clock");
                 _report.Check("gas: a tank fills at the game's pace", inFour > 0.1 * Capacity && inFour < 0.3 * Capacity,
                     $"the ship's tank took {inFour:0} L in 4 s; about {0.2 * Capacity:0} expected, 5% of its capacity a second");
                 for (var waited = 0; waited < 30 && Held(shipTank) < Capacity * 0.999; waited++)
@@ -138,7 +143,7 @@ namespace SprocketConnector.GameTests
 
         // A grid of a connector at its origin, a small cargo container behind it, a charged battery above that and a small
         // hydrogen tank below it, filled to filledRatio, owned by the player.
-        static IMyCubeGrid Place(string name, Vector3D position, Vector3 forward, bool isStatic, float filledRatio)
+        internal static IMyCubeGrid Place(string name, Vector3D position, Vector3 forward, bool isStatic, float filledRatio)
         {
             var owner = MyAPIGateway.Session.Player?.IdentityId ?? 0;
             var grid = new MyObjectBuilder_CubeGrid

@@ -36,7 +36,7 @@
     <!-- Lumel, compiled here from its source package as the mod compiles it, and the game's screen drawn on a desktop. The
          version is kept the same as the mod's, and handed to the program, which reads Lumel's pictures from the package. -->
     <PropertyGroup>
-        <LumelVersion>1.0.0-beta.10</LumelVersion>
+        <LumelVersion>1.0.0-beta.14</LumelVersion>
     </PropertyGroup>
     <ItemGroup>
         <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
@@ -46,7 +46,7 @@
     </ItemGroup>
     <ItemGroup>
         <PackageReference Include="Mal.MdkModMixin.Lumel" Version="$(LumelVersion)" />
-        <PackageReference Include="Mal.MdkModMixin.Lumel.Sim" Version="1.0.0-beta.1" />
+        <PackageReference Include="Mal.MdkModMixin.Lumel.Sim" Version="1.0.0-beta.2" />
     </ItemGroup>
 
     <!-- The setup screen and the setup it edits, compiled as the mod ships them; nothing is asked of a server. -->

@@ -163,10 +163,10 @@ namespace SprocketConnector.GameTests
         }
 
         // A grid of a connector at its origin, facing forward, with a small cargo container behind it and a charged battery
-        // above that, owned by the player.
-        internal static IMyCubeGrid Place(string name, Vector3D position, Vector3 forward, bool isStatic)
+        // above that, owned by ownedBy, or by the player where none is given.
+        internal static IMyCubeGrid Place(string name, Vector3D position, Vector3 forward, bool isStatic, long? ownedBy = null)
         {
-            var owner = MyAPIGateway.Session.Player?.IdentityId ?? 0;
+            var owner = ownedBy ?? MyAPIGateway.Session.Player?.IdentityId ?? 0;
             var grid = new MyObjectBuilder_CubeGrid
             {
                 DisplayName = name,

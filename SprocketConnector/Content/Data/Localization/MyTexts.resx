@@ -454,24 +454,24 @@ Add anyway?</value>
     <comment>Sprocket: tooltip.</comment>
   </data>
   <data name="SprocketConnector.Sprocket.NotDocked" xml:space="preserve">
-    <value>is not docked to another connector.</value>
-    <comment>Sprocket: failure, after the connector's name.</comment>
+    <value>The connector is not docked to another connector.</value>
+    <comment>Sprocket: failure, a whole sentence on its own.</comment>
   </data>
   <data name="SprocketConnector.Sprocket.Undocked" xml:space="preserve">
-    <value>was undocked before everything had moved.</value>
-    <comment>Sprocket: failure, after the connector's name.</comment>
+    <value>The connector was undocked before everything had moved.</value>
+    <comment>Sprocket: failure, a whole sentence on its own.</comment>
   </data>
   <data name="SprocketConnector.Sprocket.Trading" xml:space="preserve">
-    <value>trades, and nothing crosses a trading connector.</value>
-    <comment>Sprocket: failure, after the connector's name; either connector of the pair may be the one trading.</comment>
+    <value>One of the connectors trades, and nothing crosses a trading connector.</value>
+    <comment>Sprocket: failure, a whole sentence on its own; either connector of the pair may be the one trading.</comment>
   </data>
   <data name="SprocketConnector.Sprocket.NothingListed" xml:space="preserve">
-    <value>has nothing to move: the sending connector offers nothing, or the receiving one requests nothing.</value>
-    <comment>Sprocket: failure, after the connector's name.</comment>
+    <value>There is nothing to move: the sending connector offers nothing, or the receiving one requests nothing.</value>
+    <comment>Sprocket: failure, a whole sentence on its own.</comment>
   </data>
   <data name="SprocketConnector.Sprocket.StoppedElsewhere" xml:space="preserve">
-    <value>was stopped by another program.</value>
-    <comment>Sprocket: warning, after the connector's name.</comment>
+    <value>Another program stopped the exchange.</value>
+    <comment>Sprocket: warning, a whole sentence on its own.</comment>
   </data>
   <data name="SprocketConnector.Sprocket.Resting" xml:space="preserve">
     <value>Nothing can move right now: the other side is full, or refuses what is left. Trying again.</value>

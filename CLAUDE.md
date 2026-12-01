@@ -15,8 +15,8 @@ Sprocket.
 word, from `319bb7c`); there is no stable item yet. Its deploy folder is
 `E:\Data\sesaves\Mods\Malware's Connector Exchange (Bleeding Edge)`, whose `modinfo.sbmi` holds the id. There is no
 `bleeding-edge` branch or mdk.ini section yet: an update packs the approved commit with MDK's packer to a scratch
-folder, robocopies it over the deploy folder with `/MIR /XF modinfo.sbmi metadata.mod`, and pushes with SEWorkshopTool
-`--update-only` (Sprocket's `se-workshop-publish` skill), only on Mal's word. Steam's anonymous
+folder, robocopies it over the deploy folder with `/MIR /XF modinfo.sbmi metadata.mod`, and pushes with `swpub` (the `swpub`
+skill; see "Workshop uploads" in `..\CLAUDE.md`), a dry run first, only on Mal's word. Steam's anonymous
 GetPublishedFileDetails answers 9 for the item although its page opens for anyone: check an unlisted item by its page.
 Its page is `Workshop/description.bleeding-edge.txt`, in Mal's voice. On every Workshop item of the
 mod, Maltek Symbols (3807241468) and Space Engineers Font Styles (3814731076) must be set as dependencies (Mal,
@@ -106,6 +106,28 @@ player sets it higher; the thumbnail is shot at that default.
   SprocketConnector\SprocketConnector.csproj -Tests SprocketConnector.GameTests\SprocketConnector.GameTests.csproj
   -World "E:\Data\sprocketconnector-gametest-worlds\Scenario - Sprocket Connector - Game Test" -WorkshopId 1 -AppData
   E:\Data\sprocketconnector-client-test`, only while Mal is away from the computer, and tell sprocket-main first.
+- **Dedicated server tests** (Mal, 2026-12-01: "We can NOT publish this without it being tested there"). The world
+  writer's `--server` writes "Game Test Server", naming the mod by its Bleeding Edge item (a server loads only
+  published mods; the runner puts the build over the server's copy), online as PRIVATE so players can join. Every test
+  runs there too: `Run-GameTests.ps1 -Mode Server ... -World "...\Scenario - Sprocket Connector - Game Test Server"
+  -WorkshopId 3845156514 -Instance E:\Data\sprocketconnector-ds-test -Reload`, under the lease's server mode, any time;
+  28 and 3 after the reload pass (2026-12-01). Waits count game frames, not plugin updates (`ConnectorGameTests.Run`):
+  the server calls a plugin every frame, so Mal.SeScenario's `GameTestTime` waits half as long there. The instance
+  ignores its last session (`IgnoreLastSession`), or it loads the world it ran before.
+  **Joined:** `SprocketConnector.GameTests\Run-JoinedTests.ps1`, under the lease's joined mode, a client through
+  SevrLoader joined to that server; it takes the screen, so only while Mal is away or on his word. The server's part
+  (`JoinedServerGameTest`) places the grids, makes the player an admin and checks its side; the client's
+  (`JoinedClientGameTest`) works the mod as a player; they signal by files (`Signals`). It covers the Automatic switch,
+  the setup screen granted, a new group's lookup and the lists reaching the server, a screen another player holds
+  refused then granted, a Pull from the player's toolbar with items and gas, `is_exchanging` on the player's machine, a
+  press on an enemy's connector moving nothing (the same pull run on the server moves), the admin window both ways, a
+  player arriving late learning the setups and the exchange, and the carrier never reaching a player: 10 and 18 pass
+  (2026-12-01). The server and the game must be on the same version: the game runs Steam's `steamctg` branch, and so
+  does the server since 2026-12-01 (Mal switched it). A message box the client opens is written to its report.
+  **With Sprocket:** `--server --sprocket` writes "Game Test Server With Sprocket", naming Sprocket's Bleeding Edge item
+  3807234771; Sprocket's build (sprocket-main packs it into `E:\Data\sprocketconnector-sprocket-build`) is copied over
+  the instance's copy of that item before `-Only sprocket`: 5 pass on Sprocket's `update` at c0d8ea4e, the build its
+  next Bleeding Edge is made from (2026-12-01).
 - **The link itself is vanilla** (Mal, 2026-11-30): a docked ship's stockpiling tank draws gas from the station across
   the lock, and its sorter's Drain all pulls items, both outside the lists. An opt-in to remove Stockpile was considered
   and dropped ("So would a sorter be." ... "We leave it."): the mod adds a controlled exchange, it does not police what
@@ -487,8 +509,8 @@ section holds.
 
 ## Sprocket's mod API
 
-- The wrapper is `Sprocket.ModSupport` (`..\Sprocket\src\Sprocket.ModSupport`), to become the package
-  `Mal.MdkModMixin.SprocketModSupport`. Until then it is imported as a shared project by path.
+- The wrapper is the package `Mal.MdkModMixin.SprocketModSupport` (1.0.0-beta.2 since 2026-12-01; before that a shared
+  project imported by path). Texts given as a `MyStringId` reach each player in their own language.
 - A mod's blocks are named by block type and subtype only, never by interface and never by a test on a single block.
 - Events first; polling only where the block has no event.
 - Nothing is published before a game test.
@@ -604,8 +626,7 @@ client and a sensor run it on the server. Toolbars are toolbars (Mal, 2026-11-25
 so what Sprocket proved holds here, with nothing more to check per block.
 
 To check in the game before stage 3 counts as done: how long the conveyor rebuild after a lock
-takes; that a player with access only to A cannot drain an enemy B; and that a world saved with a move under way, as
-a pressed one resting on a full hold, takes it up again on loading, on a dedicated server too, and sends no player the
-carrier.
+takes. Checked on a dedicated server (2026-12-01): a player's press on a connector they may not use moves nothing, and
+a world saved with a pressed move resting on a full hold takes it up again on loading and sends no player the carrier.
 
 Licensed MAL-SEMods 1.0. Repository: `malware-dev/SprocketConnector`, private.

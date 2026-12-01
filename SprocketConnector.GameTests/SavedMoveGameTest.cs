@@ -78,7 +78,11 @@ namespace SprocketConnector.GameTests
                 DockedExchangeGameTest.Add(stationCargo, Steel, 300);
                 SetUp(stationConnector, "manual\noffer None 0 MyObjectBuilder_Component/SteelPlate\n");
                 SetUp(shipConnector, "manual\nrequest Stock 300 MyObjectBuilder_Component/SteelPlate\n");
-                DockedExchangeGameTest.Add(shipCargo, Stone, 100000);
+                // Stone up to the cargo's capacity, which the world's inventory multiplier sets: the room left is less than a plate's.
+                var hold = shipCargo.GetInventory();
+                var stoneVolume = Sandbox.Definitions.MyDefinitionManager.Static.GetPhysicalItemDefinition((VRage.Game.MyDefinitionId)Stone).Volume;
+                DockedExchangeGameTest.Add(shipCargo, Stone, (int)((double)(hold.MaxVolume - hold.CurrentVolume) / stoneVolume));
+                _report.Note($"saved: the ship's cargo holds {(double)hold.CurrentVolume:0.000} of {(double)hold.MaxVolume:0.000} m3");
                 stationConnector.Connect();
                 yield return 2 * GameTestTime.PerSecond;
                 var isLocked = stationConnector.Status == ConnectorStatus.Connected;
@@ -95,7 +99,8 @@ namespace SprocketConnector.GameTests
                     yield break;
                 dynamic session = sessionType.GetProperty("Instance").GetValue(null);
                 string saved = session.Jobs.Saved();
-                isReady = saved.Contains("press");
+                // Only presses are saved, as protobuf in base64, so anything to save is the press.
+                isReady = !string.IsNullOrEmpty(saved);
                 _report.Check("saved: the move is under way as the world saves", isReady, $"the moves to save are \"{saved.Replace("\n", " | ")}\"");
             }
             finally
