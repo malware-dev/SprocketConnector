@@ -36,7 +36,7 @@
     <!-- Lumel, compiled here from its source package as the mod compiles it, and the game's screen drawn on a desktop. The
          version is kept the same as the mod's, and handed to the program, which reads Lumel's pictures from the package. -->
     <PropertyGroup>
-        <LumelVersion>1.0.0-beta.16</LumelVersion>
+        <LumelVersion>1.0.0-beta.18</LumelVersion>
     </PropertyGroup>
     <ItemGroup>
         <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">

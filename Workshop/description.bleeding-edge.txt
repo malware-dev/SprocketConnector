@@ -54,6 +54,8 @@ A ship docks, the station pushes it its supplies, and a light comes on when it's
 
 Mind you, Sprocket's mod API is still being developed, so this is just the start. More is planned, like changing a connector's offers and requests from your programs.
 
+Making a mod of your own, and want Sprocket programs to use it too? Sprocket's mod API guide uses this very mod as its example: https://malforge.github.io/spaceengineers/sprocket/
+
 For now, this needs the Bleeding Edge of Sprocket: https://steamcommunity.com/sharedfiles/filedetails/?id=3807234771
 
 [h2]For server admins[/h2]

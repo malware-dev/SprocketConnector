@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <Project Sdk="Microsoft.NET.Sdk">
   <!--
       Malware's Connector Exchange, a Space Engineers mod and Sprocket Automation companion.
@@ -22,15 +22,15 @@
     <Analyzer Include="..\..\..\..\BuildTools\Standards\Sprocket.Standards\bin\Loaded\Sprocket.Standards.dll" />
   </ItemGroup>
   <ItemGroup>
-    <PackageReference Include="Mal.Mdk2.ModAnalyzers" Version="2.1.17">
+    <PackageReference Include="Mal.Mdk2.ModAnalyzers" Version="2.2.0">
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>
-    <PackageReference Include="Mal.Mdk2.ModPackager" Version="2.3.1">
+    <PackageReference Include="Mal.Mdk2.ModPackager" Version="2.3.3">
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>
-    <PackageReference Include="Mal.MdkModMixin.Lumel" Version="1.0.0-beta.16" />
+    <PackageReference Include="Mal.MdkModMixin.Lumel" Version="1.0.0-beta.18" />
     <PackageReference Include="Mal.MdkModMixin.Network" Version="1.0.1" />
     <PackageReference Include="Mal.MdkModMixin.SprocketModSupport" Version="1.0.0-beta.2" />
     <PackageReference Include="Mal.Mdk2.References" Version="2.2.9">
