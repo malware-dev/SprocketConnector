@@ -11,16 +11,19 @@ working name, `SprocketConnector` (namespace, projects, folders, text keys, and 
 repository (Mal: "I don't mind the repo being called SprocketConnector"). `DockedConstruct` keeps its id, agreed with
 Sprocket.
 
-**Workshop:** "Malware's Connector Exchange (Bleeding Edge)" is item 3845156514, unlisted (made 2026-11-24 on Mal's
-word, from `319bb7c`); there is no stable item yet. Its deploy folder is
+**Workshop:** "Malware's Connector Exchange (Bleeding Edge)" is item 3845156514, public since 2026-12-03 (made
+unlisted 2026-11-24 on Mal's word, from `319bb7c`; stage 6 uploaded and made public 2026-12-03, from `6a765e9`, after
+Sprocket's Bleeding Edge with the mod API); there is no stable item yet. Its deploy folder is
 `E:\Data\sesaves\Mods\Malware's Connector Exchange (Bleeding Edge)`, whose `modinfo.sbmi` holds the id. There is no
 `bleeding-edge` branch or mdk.ini section yet: an update packs the approved commit with MDK's packer to a scratch
 folder, robocopies it over the deploy folder with `/MIR /XF modinfo.sbmi metadata.mod`, and pushes with `swpub` (the `swpub`
-skill; see "Workshop uploads" in `..\CLAUDE.md`), a dry run first, only on Mal's word. Steam's anonymous
-GetPublishedFileDetails answers 9 for the item although its page opens for anyone: check an unlisted item by its page.
-Its page is `Workshop/description.bleeding-edge.txt`, in Mal's voice. On every Workshop item of the
-mod, Maltek Symbols (3807241468) and Space Engineers Font Styles (3814731076) must be set as dependencies (Mal,
-2026-11-24: "it must be a dependency"), as the page tells players they come with it.
+skill; see "Workshop uploads" in `..\CLAUDE.md`), a dry run first, only on Mal's word. Its page is `Workshop/description.bleeding-edge.txt`, in Mal's voice: a sales
+pitch and a getting started, never details (Mal, 2026-12-03: "A workshop page is a 'sales pitch' and a 'getting
+started'. It does _not_ hold details"), as it had grown past Steam's 7999-byte limit, which swpub's dry run checks.
+A new feature gets a line, not a section; details belong in the setup screen's tips or Sprocket's mod API guide. On
+every Workshop item of the mod, Maltek Symbols (3807241468) and Space Engineers Font Styles (3814731076) must be set as
+dependencies (Mal, 2026-11-24: "it must be a dependency"), as the page tells players they come with it. swpub can
+neither show nor set them: check them on the item's page.
 
 **Thumbnail** (Mal, 2026-11-24): Sprocket's Companion layout (sprocket-main's
 `..\Sprocket\art\thumbnail\build_companion_thumb.py`), titled "Malware's" over "Connector Exchange", with the Sprocket
@@ -122,12 +125,12 @@ player sets it higher; the thumbnail is shot at that default.
   refused then granted, a Pull from the player's toolbar with items and gas, `is_exchanging` on the player's machine, a
   press on an enemy's connector moving nothing (the same pull run on the server moves), the admin window both ways, a
   player arriving late learning the setups and the exchange, and the carrier never reaching a player: 10 and 18 pass
-  (2026-12-01). The server and the game must be on the same version: the game runs Steam's `steamctg` branch, and so
-  does the server since 2026-12-01 (Mal switched it). A message box the client opens is written to its report.
+  (2026-12-01). The server and the game must be on the same version: both were on Steam's `steamctg` branch from
+  2026-12-01 and are back on the public branch since 2026-12-03; switch one, switch both. A message box the client opens is written to its report.
   **With Sprocket:** `--server --sprocket` writes "Game Test Server With Sprocket", naming Sprocket's Bleeding Edge item
   3807234771; Sprocket's build (sprocket-main packs it into `E:\Data\sprocketconnector-sprocket-build`) is copied over
-  the instance's copy of that item before `-Only sprocket`: 5 pass on Sprocket's `update` at c0d8ea4e, the build its
-  next Bleeding Edge is made from (2026-12-01).
+  the instance's copy of that item before `-Only sprocket`: 5 pass on Sprocket's release build, `update` at cb0eb273
+  (2026-12-03, public game).
 - **The link itself is vanilla** (Mal, 2026-11-30): a docked ship's stockpiling tank draws gas from the station across
   the lock, and its sorter's Drain all pulls items, both outside the lists. An opt-in to remove Stockpile was considered
   and dropped ("So would a sorter be." ... "We leave it."): the mod adds a controlled exchange, it does not police what
@@ -596,10 +599,15 @@ section holds.
    import path then. The path import is for building only: before a Bleeding Edge with stage 6 goes out, the API's
    package is published and the mod takes it from there (Mal, 2026-11-29: "obviously the package will need to be
    published too"), and Sprocket's side reaches players. Mal wants stage 6 in the first publicized Bleeding Edge.
-   **Keep the Workshop page in step** (Mal, 2026-11-30): its Sprocket section says the mod API is still being developed
-   and that more is planned, such as changing a connector's offers and requests from programs. Whenever Sprocket
-   support gains or changes a function, update that section and this note, and drop the "planned" line once what it
-   names is built.
+   **The Workshop page's Sprocket section** is one short paragraph since 2026-12-03 (Mal's page rule, under
+   Workshop above): what Sprocket programs can do with connectors, by example, and that it needs Sprocket's Bleeding
+   Edge. It lists no functions and no plans (the 2026-11-30 "more is planned" line went with the rewrite); keep it in
+   step only where a change alters that example or the requirement.
+   Released 2026-12-03 with Sprocket's Bleeding Edge (1.2.0-beta.1, uploaded from `update` at 6e42062f, format alpha
+   6; its mod code is cb0eb273's, the commit between only README and Workshop text, per sprocket-main), tested after
+   the switch back to the public game on the DS (28, 3 after reload, With Sprocket 5 on the cb0eb273 pack) and
+   joined (10 and 18). The mod API guide (https://malforge.github.io/spaceengineers/sprocket/) uses this mod as its
+   worked example.
    Game tested 2026-11-29 in the client (`SprocketGameTest`, `-Only sprocket`, on the world the world writer makes with
    `--sprocket` and an appdata holding Sprocket's local Bleeding Edge build): all 6 pass. Docking starts a program's
    sequence, its push completes, a push from a station offering nothing fails `nothing_listed` into the program's catch,
@@ -629,4 +637,4 @@ To check in the game before stage 3 counts as done: how long the conveyor rebuil
 takes. Checked on a dedicated server (2026-12-01): a player's press on a connector they may not use moves nothing, and
 a world saved with a pressed move resting on a full hold takes it up again on loading and sends no player the carrier.
 
-Licensed MAL-SEMods 1.0. Repository: `malware-dev/SprocketConnector`, private.
+Licensed MAL-SEMods 1.0. Repository: `malware-dev/SprocketConnector`, public since 2026-12-03.
