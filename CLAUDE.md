@@ -22,8 +22,9 @@ pitch and a getting started, never details (Mal, 2026-12-03: "A workshop page is
 started'. It does _not_ hold details"), as it had grown past Steam's 7999-byte limit, which swpub's dry run checks.
 A new feature gets a line, not a section; details belong in the setup screen's tips or Sprocket's mod API guide. On
 every Workshop item of the mod, Maltek Symbols (3807241468) and Space Engineers Font Styles (3814731076) must be set as
-dependencies (Mal, 2026-11-24: "it must be a dependency"), as the page tells players they come with it. swpub can
-neither show nor set them: check them on the item's page.
+dependencies (Mal, 2026-11-24: "it must be a dependency"), as the page tells players they come with it. Every push
+passes `--dependencies 3807241468,3814731076` (swpub, since 2026-12-03), which makes the list exactly that and checks
+it after the upload; `swpub show` prints them as `Requires:`.
 
 **Thumbnail** (Mal, 2026-11-24): Sprocket's Companion layout (sprocket-main's
 `..\Sprocket\art\thumbnail\build_companion_thumb.py`), titled "Malware's" over "Connector Exchange", with the Sprocket
