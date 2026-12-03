@@ -2,70 +2,25 @@
 
 Heads-up: this is the [b]Bleeding Edge[/b] version. New features and bug fixes show up here first, before they're done. So yeah, it [i]will[/i] break now and then.
 
-Docking a ship to restock is a chore. Open the inventory, find the right container, drag the ice over, drag the uranium over, fill up the steel plates, empty the ore... every single time you come home. And if a friend docks, they get to do the same dance, with your stuff.
-
-Sure, there are scripts for that. But inventory management scripts have a habit of growing way more complicated than they need to be. And an in-game script can only do so much against the inventory system, which is performance heavy by nature. A mod can be optimized against it in ways a script just can't. So I wanted something simple that does [i]one[/i] thing: exchange items between a base and its docked vehicles.
+Docking a ship to restock is a chore. Drag the ice over, drag the uranium over, empty the ore... every single time you come home. This mod does [i]one[/i] thing: exchange items and gases between a base and its docked ships.
 
 [h2]Let the connectors do it[/h2]
-Give a connector a list of what it [b]offers[/b] and a list of what it [b]requests[/b]. When two connectors lock, they compare notes: whatever one offers and the other requests moves across, both ways, by itself.
+Give a connector a list of what it [b]offers[/b] and a list of what it [b]requests[/b]. When two connectors lock, whatever one offers and the other requests moves across, by itself.
 
-Your mining ship offers all its ore, and requests hydrogen for its thrusters and oxygen to breathe. Your station requests all ore, and offers hydrogen and oxygen. Dock, and the ore goes into the station while the ship's tanks fill up. That's it.
+Your mining ship offers all its ore and requests hydrogen. Your station requests all ore and offers hydrogen. Dock, and the ore goes in while the tanks fill up. That's it.
 
-[list]
-[*][b]Hold back[/b] - on an offer, how much to keep. Offer steel plates, holding back 500, and the station never gives away its last 500.
-[*][b]Stock[/b] - on a request, how much you want to have. Request 1000 steel plates, and a ship holding 900 gets 100. A ship holding 1000 gets nothing.
-[*][b]All[/b] - no limit, take it all.
-[*][b]Total[/b] - only this many, ever. It counts down as things move, and goes away when it's used up.
-[*][b]Whole kinds[/b] - "all ingots", "all ores" and so on, so you don't have to list every single one. Modded items included.
-[*][b]Only these, or all except these[/b] - a list can name what it moves, or what it [i]doesn't.[/i]
-[/list]
-
-Items come out of and go into your cargo containers first, then everything else hooked up to the conveyors. Nothing ever goes into the connectors themselves.
-
-[h2]Gases too[/h2]
-Hydrogen and oxygen go on the same lists as items, and move the same way. Modded gases too, as long as some tank stores them. They flow at the game's own pace, the same as a tank filling up by itself, so a big tank takes a while.
-
-For a gas, Stock and Hold back are percentages: how full that gas's tanks on the ship or station are, all of them together, not each tank on its own. A Total is in litres.
-
-[h2]Nothing moves without both sides agreeing[/h2]
-One side offers, the other requests. A connector with no setup gives nothing and takes nothing, exactly as if this mod wasn't there. The game's own conveyor rules still apply on top of that, ownership and all. And a connector set to trade moves nothing at all.
+And it's built to go easy on servers, even with lots of ships docking at once.
 
 [h2]Getting started[/h2]
-Find a connector in the terminal and press [b]Transfer setup[/b]. There's a tab for offers and one for requests; [b]Add...[/b] opens a searchable list of every item and gas in the game. Not sure what a limit means? Rest the pointer on it.
-
-Every connector on a ship or station shares one setup to begin with: the Default group. So change one, and you've changed them all. Want one to do something else? Give it a [b]Setup group[/b] of its own, at the top of the screen.
-
-The connector also gets two checkboxes:
 [list]
-[*][b]Automatic[/b] - exchange by itself on docking. On by default. Switch it off on either side, and nothing moves until someone asks for it.
-[*][b]Keep clear[/b] - whatever ends up in the connector's own inventory gets moved on into the ship or station, so the connector never clogs up. Also on by default.
+[*]Open a connector in the terminal and press [b]Transfer setup[/b].
+[*]Add what it offers and what it requests. Hover anything you're unsure of.
+[*]Dock. That's all.
 [/list]
-
-Want to exchange again while docked, or do it all by hand? [b]Push items[/b] and [b]Pull items[/b] are connector actions, so they go on a toolbar, a button panel, a timer block, whatever you like.
+Want to do it by hand instead? Untick [b]Automatic[/b], and put [b]Push items[/b] or [b]Pull items[/b] on a toolbar.
 
 [h2]Sprocket Automation[/h2]
-This works perfectly fine on its own. But it's also a companion to [b]Sprocket Automation[/b], and with both installed, your Sprocket programs get to use the connectors too:
-[list]
-[*]Read a connector's [b]docked construct[/b], its [b]setup group[/b] and whether it's [b]exchanging[/b] right now, and switch [b]automatic[/b] and [b]keep clear[/b].
-[*][b]push[/b] and [b]pull[/b] wait until everything has moved, so the next step only starts once it's done. If the ship undocks first, or there's nothing to move, your program gets to know, and can deal with it.
-[*]Start something when a connector [b]docks[/b], [b]undocks[/b] or [b]finishes an exchange[/b].
-[/list]
-A ship docks, the station pushes it its supplies, and a light comes on when it's done. That kind of thing.
-
-Mind you, Sprocket's mod API is still being developed, so this is just the start. More is planned, like changing a connector's offers and requests from your programs.
-
-Making a mod of your own, and want Sprocket programs to use it too? Sprocket's mod API guide uses this very mod as its example: https://malforge.github.io/spaceengineers/sprocket/
-
-For now, this needs the Bleeding Edge of Sprocket: https://steamcommunity.com/sharedfiles/filedetails/?id=3807234771
-
-[h2]For server admins[/h2]
-Moving items around is heavy work for the game. And the game runs 60 ticks a second, so everything it does in a tick has to fit into about 16 milliseconds. Any tick that takes longer than that, and your sim speed drops.
-
-So the mod keeps itself to a budget: by default, it spends at most 1 millisecond of each tick moving things. And that's for the whole world, not per connector or per base. Every exchange going on anywhere shares that one millisecond. Whatever doesn't fit just waits for the next tick. In other words, when a lot of ships dock at the same time, wherever they are, exchanges take a little longer, rather than dragging the whole server down with them. For a sense of scale, here's a deliberately nasty test: a base of 1600 cargo containers holding 57 item types, its steel plates spread thin across all of them, and 40 ships docking at once. Each ship wanted 200 steel plates and handed over 100 iron ingots. All 40 were done in about 15 seconds. Mind you, it's not so much the amount that takes time, it's how many stacks and containers it has to come from. A few big stacks move a lot faster than lots of little ones.
-
-Raise the budget, and things move faster, but the mod takes more of each tick. Lower it, and it's lighter on a busy server, but exchanges take longer. It's [b]millisecondsPerTick[/b] under [b][Moving][/b] in [b]ConnectorExchange.ini[/b], in the mod's storage folder in the world, anywhere from 0.1 to 16. The file gets written with the default the first time the world loads.
-
-Or skip the file: as an admin with creative tools on, there's an [b]Admin...[/b] button in every connector's terminal. It changes the budget right away, no reload needed, and shows what the mod is costing the server right now, so you can see whether it needs changing at all.
+Works perfectly fine on its own. But with [b]Sprocket Automation[/b], your programs can use the connectors too: a ship docks, the station pushes it its supplies, and a light comes on when it's done. For now, this needs the Bleeding Edge of Sprocket: https://steamcommunity.com/sharedfiles/filedetails/?id=3807234771
 
 [h2]Requirements[/h2]
 [list]
