@@ -2,6 +2,8 @@
 
 Heads-up: this is the [b]Bleeding Edge[/b] version. New features and bug fixes show up here first, before they're done. So yeah, it [i]will[/i] break now and then.
 
+Why no stable version yet? Easy. I don't know that it [i]is[/i] stable yet. :P
+
 Docking a ship to restock is a chore. Drag the ice over, drag the uranium over, empty the ore... every single time you come home. This mod does [i]one[/i] thing: exchange items and gases between a base and its docked ships.
 
 [h2]Let the connectors do it[/h2]
